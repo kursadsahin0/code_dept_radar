@@ -1,5 +1,6 @@
 /** Turkish — application shell, dashboard, app pages, settings and shared UI. Keys are the English source strings. */
 export const app: Record<string, string> = {
+  "Analyzed": "Analiz edildi",
   // ── Account deletion ──
   "Delete account": "Hesabı sil",
   "Permanently delete your account and personal data.": "Hesabınızı ve kişisel verilerinizi kalıcı olarak silin.",

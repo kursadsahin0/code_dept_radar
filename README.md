@@ -48,6 +48,7 @@ Every query is scoped to an organization resolved server-side from the session. 
 | [PRODUCT_REQUIREMENTS](docs/PRODUCT_REQUIREMENTS.md) | Vision, personas, modules with priorities, issue classification, plans, NFRs |
 | [SYSTEM_ARCHITECTURE](docs/SYSTEM_ARCHITECTURE.md) | Components, stack, tenancy, jobs, repo integration, errors, logging, testing, deployment |
 | [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Entities, relationships, draft Prisma schema, indexes, RLS plan |
+| [DEPLOYMENT](docs/DEPLOYMENT.md) | Production checklist: public URL, Firebase authorized domains, service account secret, proxy and rate limits |
 | [API_DESIGN](docs/API_DESIGN.md) | REST conventions, endpoint catalog, Server Actions, webhooks |
 | [ANALYSIS_ENGINE_DESIGN](docs/ANALYSIS_ENGINE_DESIGN.md) | Pipeline, adapter architecture, rules, duplication/dead code/deps, scoring, incremental analysis |
 | [SECURITY_PLAN](docs/SECURITY_PLAN.md) | Threat model, authn/authz, sandbox isolation, secrets, privacy |

@@ -42,6 +42,14 @@ const schema = z
     APP_URL: z.url({ protocol: /^https?$/, error: 'APP_URL must be an http(s) URL' }),
     // Firebase Admin service account JSON (path on disk). Used only to verify Google sign-in ID tokens.
     FIREBASE_SERVICE_ACCOUNT_PATH: optionalText,
+    // The same key as raw or base64 JSON, for hosts that store secrets as values (preferred in production).
+    FIREBASE_SERVICE_ACCOUNT_JSON: optionalText,
+    // Set to true only when a reverse proxy overwrites X-Forwarded-For with the real client address.
+    // undefined = not set (refused in production); true/false = explicit choice.
+    TRUST_PROXY_HEADERS: z
+      .enum(['true', 'false', ''])
+      .optional()
+      .transform((v) => (v === undefined || v === '' ? undefined : v === 'true')),
     RESEND_API_KEY: z.string().optional().transform((v) => v?.trim() || undefined),
     EMAIL_FROM: z.string().optional().transform((v) => v?.trim() || undefined),
     // GitHub App (optional as a group). See docs/GITHUB_INTEGRATION.md.
@@ -75,8 +83,11 @@ const schema = z
     REPORT_INLINE_RUNNER: z.enum(['true', 'false', '']).optional().transform((v) => v || undefined),
   })
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV === 'production' && !env.FIREBASE_SERVICE_ACCOUNT_PATH) {
-      ctx.addIssue({ code: 'custom', path: ['FIREBASE_SERVICE_ACCOUNT_PATH'], message: 'FIREBASE_SERVICE_ACCOUNT_PATH is required in production (Google sign-in)' });
+    if (env.NODE_ENV === 'production' && !env.FIREBASE_SERVICE_ACCOUNT_JSON && !env.FIREBASE_SERVICE_ACCOUNT_PATH) {
+      ctx.addIssue({ code: 'custom', path: ['FIREBASE_SERVICE_ACCOUNT_JSON'], message: 'Set FIREBASE_SERVICE_ACCOUNT_JSON in production (Google sign-in)' });
+    }
+    if (env.NODE_ENV === 'production' && env.TRUST_PROXY_HEADERS === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['TRUST_PROXY_HEADERS'], message: 'Set TRUST_PROXY_HEADERS=true in production only when the proxy overwrites X-Forwarded-For; otherwise sign-in rate limits cannot tell clients apart' });
     }
     // https is mandatory in production; plain http is tolerated only for a local `next start`.
     const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(env.APP_URL);

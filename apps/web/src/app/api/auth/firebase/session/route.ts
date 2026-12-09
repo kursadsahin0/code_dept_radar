@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 
@@ -23,9 +24,13 @@ export async function POST(request: NextRequest) {
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
 
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || null;
+  // The client key comes from X-Forwarded-For only when a trusted proxy sets it; otherwise a hash of the
+  // user agent keeps one client from exhausting the limit for everyone.
+  const env = serverEnv();
+  const forwarded = env.TRUST_PROXY_HEADERS ? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || null : null;
+  const clientKey = forwarded ?? createHash('sha256').update(request.headers.get('user-agent') ?? 'unknown').digest('base64url');
   // 10 sign-in attempts per client per 15 minutes; a valid sign-in is rarely repeated.
-  if (!(await consumeRateLimit('firebase-session', forwarded ?? 'unknown', 10, 15 * 60 * 1000))) {
+  if (!(await consumeRateLimit('firebase-session', clientKey, 10, 15 * 60 * 1000))) {
     return NextResponse.json({ error: 'Too many attempts. Wait a few minutes and try again.' }, { status: 429 });
   }
   try {
