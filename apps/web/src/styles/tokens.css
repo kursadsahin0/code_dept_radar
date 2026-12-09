@@ -1,0 +1,312 @@
+/*
+ * Code Debt Radar — design tokens (single source of truth).
+ *
+ * - Dark is the default theme. Light overrides live in the `[data-theme="light"]` block below.
+ * - Every color used by a component must come from a token here. Components never use hex values
+ *   (enforced by ESLint and `pnpm check:tokens`).
+ * - Tailwind's default palette, type scale and radii are cleared, so utilities like `bg-blue-500`
+ *   or `text-2xl` do not exist. Use semantic utilities: `bg-surface`, `text-fg-muted`, `text-title`.
+ *
+ * Documentation: docs/COLOR_TOKENS.md, docs/DESIGN_SYSTEM.md
+ */
+
+@theme {
+  /* ───────────── Reset Tailwind defaults we replace ───────────── */
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --font-*: initial;
+
+  /* ───────────── Color: neutrals (dark) ───────────── */
+  --color-bg: #080808; /* app canvas */
+  --color-surface: #171717; /* cards, sidebar, tables */
+  --color-surface-elevated: #1e1e1e; /* popovers, menus, dialogs */
+  --color-surface-hover: #242424; /* hovered rows/items on surface */
+  --color-surface-active: #2d2d2d; /* pressed / selected rows */
+  --color-surface-sunken: #101010; /* inputs, code blocks */
+
+  --color-border: #2a2a2a;
+  --color-border-subtle: #202020;
+  --color-border-strong: #454545;
+
+  --color-fg: #f7f7f7; /* primary text */
+  --color-fg-muted: #a3a3a3; /* secondary text */
+  --color-fg-subtle: #8d8d8d; /* tertiary text, placeholders, meta */
+  --color-fg-disabled: #555555;
+  --color-fg-on-accent: #0a0a0a;
+  --color-fg-on-status: #0a0a0a; /* text on solid status/rating fills */
+
+  /* ───────────── Color: brand / interactive ───────────── */
+  --color-accent: #977fff; /* brand primary: links, focus, selection, charts */
+  --color-accent-hover: #bcacff;
+  --color-accent-solid: #fe4a23; /* primary button fill (white text passes AA) */
+  --color-accent-solid-hover: #ff6f51;
+  --color-accent-subtle: #252041; /* tinted backgrounds (selected nav, info) */
+  --color-accent-text: #bcacff; /* accent text on any surface */
+  --color-ring: #977fff;
+  --color-selection: #3b3270;
+
+  /* ───────────── Color: status ───────────── */
+  --color-success: #2dda89;
+  --color-success-subtle: #0d281a;
+  --color-success-text: #2dda89;
+  --color-warning: #f5ed6c;
+  --color-warning-subtle: #2b2912;
+  --color-warning-text: #f5ed6c;
+  --color-danger: #ff6369;
+  --color-danger-subtle: #2e1517;
+  --color-danger-text: #ff858a;
+  --color-danger-solid: #ff6369; /* destructive button fill */
+  --color-danger-solid-hover: #ff858a;
+
+  /* ───────────── Color: severity (INFO → CRITICAL) ───────────── */
+  --color-severity-critical: #fe4a23;
+  --color-severity-high: #ff8467;
+  --color-severity-medium: #f5ed6c;
+  --color-severity-low: #977fff;
+  --color-severity-info: #8d8d8d;
+
+  /* ───────────── Color: debt rating (A → E) ───────────── */
+  --color-rating-a: #2dda89;
+  --color-rating-b: #bafbd3;
+  --color-rating-c: #f5ed6c;
+  --color-rating-d: #ff8467;
+  --color-rating-e: #fe4a23;
+
+  /* ───────────── Color: categorical data (fixed order; validated for CVD) ───────────── */
+  --color-chart-1: #977fff;
+  --color-chart-2: #fe6d50;
+  --color-chart-3: #2dda89;
+  --color-chart-4: #f5ed6c;
+  --color-chart-5: #f07ab8;
+  --color-chart-6: #5cc8f5;
+  --color-chart-7: #d9a066;
+  --color-chart-8: #9aa7b8;
+  --color-chart-other: #5c5c5c;
+  --color-chart-track: #242424; /* empty part of bars / gauges */
+
+  /* ───────────── Typography ───────────── */
+  --font-sans: var(--font-outfit), var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  /* Each step bundles size + line-height + tracking + weight. */
+  --text-display-lg: 3.5rem; /* 56 — marketing hero only */
+  --text-display-lg--line-height: 3.75rem;
+  --text-display-lg--letter-spacing: -0.035em;
+  --text-display-lg--font-weight: 600;
+
+  --text-display: 2.5rem; /* 40 */
+  --text-display--line-height: 3rem;
+  --text-display--letter-spacing: -0.03em;
+  --text-display--font-weight: 600;
+
+  --text-title: 1.5rem; /* 24 — page heading */
+  --text-title--line-height: 2rem;
+  --text-title--letter-spacing: -0.02em;
+  --text-title--font-weight: 600;
+
+  --text-heading: 1.125rem; /* 18 — section heading */
+  --text-heading--line-height: 1.625rem;
+  --text-heading--letter-spacing: -0.012em;
+  --text-heading--font-weight: 600;
+
+  --text-subheading: 0.9375rem; /* 15 — card / panel heading */
+  --text-subheading--line-height: 1.375rem;
+  --text-subheading--letter-spacing: -0.006em;
+  --text-subheading--font-weight: 600;
+
+  --text-body-lg: 1rem; /* 16 — long-form, marketing body */
+  --text-body-lg--line-height: 1.625rem;
+
+  --text-body: 0.875rem; /* 14 — default UI text */
+  --text-body--line-height: 1.25rem;
+
+  --text-label: 0.8125rem; /* 13 — form labels, table cells, menu items */
+  --text-label--line-height: 1.125rem;
+  --text-label--font-weight: 500;
+
+  --text-caption: 0.75rem; /* 12 — meta, helper text, timestamps */
+  --text-caption--line-height: 1rem;
+
+  --text-micro: 0.6875rem; /* 11 — badges, keyboard hints, overlines */
+  --text-micro--line-height: 0.875rem;
+  --text-micro--letter-spacing: 0.01em;
+  --text-micro--font-weight: 500;
+
+  --text-code: 0.8125rem; /* 13 — code blocks (mono) */
+  --text-code--line-height: 1.25rem;
+
+  /* ───────────── Shape ───────────── */
+  --radius-xs: 0.25rem; /* 4 — badges, kbd */
+  --radius-sm: 0.375rem; /* 6 — checkboxes, small chips */
+  --radius-md: 0.625rem; /* 10 — buttons, inputs, menu items */
+  --radius-lg: 1.25rem; /* 20 — cards, panels, popovers */
+  --radius-xl: 1.5rem; /* 24 — dialogs, drawers */
+  --radius-full: 9999px;
+
+  /* ───────────── Elevation (borders do most of the work; shadows only for overlays) ───────────── */
+  --shadow-xs: 0 1px 0 0 rgb(0 0 0 / 0.25);
+  --shadow-card: inset 0 1px 0 0 rgb(255 255 255 / 0.07); /* top-lit edge of cards */
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.35);
+  --shadow-overlay: 0 0 0 1px rgb(0 0 0 / 0.2), 0 8px 24px -4px rgb(0 0 0 / 0.55), 0 2px 6px -1px rgb(0 0 0 / 0.35);
+  --shadow-dialog: 0 0 0 1px rgb(0 0 0 / 0.25), 0 24px 64px -12px rgb(0 0 0 / 0.7);
+
+  /* ───────────── Layout widths (max-w-*) ───────────── */
+  --container-dialog-sm: 25rem; /* 400 — confirmations */
+  --container-dialog-md: 32rem; /* 512 — forms */
+  --container-dialog-lg: 42rem; /* 672 — multi-section forms */
+  --container-dialog-xl: 56rem; /* 896 — previews, diffs */
+  --container-prose: 45rem; /* 720 — readable text */
+  --container-content: 80rem; /* 1280 — app page content */
+  --container-wide: 90rem; /* 1440 — marketing, wide dashboards */
+
+  /* ───────────── Motion ───────────── */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  --animate-overlay-in: overlay-in 160ms var(--ease-out);
+  --animate-overlay-out: overlay-out 120ms var(--ease-in);
+  --animate-pop-in: pop-in 160ms var(--ease-out);
+  --animate-pop-out: pop-out 100ms var(--ease-in);
+  --animate-sheet-in-right: sheet-in-right 240ms var(--ease-out);
+  --animate-sheet-out-right: sheet-out-right 180ms var(--ease-in);
+  --animate-sheet-in-left: sheet-in-left 240ms var(--ease-out);
+  --animate-sheet-out-left: sheet-out-left 180ms var(--ease-in);
+  --animate-sheet-in-bottom: sheet-in-bottom 240ms var(--ease-out);
+  --animate-sheet-out-bottom: sheet-out-bottom 180ms var(--ease-in);
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-spin: spin 0.8s linear infinite;
+  --animate-indeterminate: indeterminate 1.4s var(--ease-standard) infinite;
+
+  @keyframes overlay-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes overlay-out { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes pop-in { from { opacity: 0; transform: scale(0.97) translateY(-2px); } to { opacity: 1; transform: none; } }
+  @keyframes pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.98); } }
+  @keyframes sheet-in-right { from { transform: translateX(100%); } to { transform: none; } }
+  @keyframes sheet-out-right { from { transform: none; } to { transform: translateX(100%); } }
+  @keyframes sheet-in-left { from { transform: translateX(-100%); } to { transform: none; } }
+  @keyframes sheet-out-left { from { transform: none; } to { transform: translateX(-100%); } }
+  @keyframes sheet-in-bottom { from { transform: translateY(100%); } to { transform: none; } }
+  @keyframes sheet-out-bottom { from { transform: none; } to { transform: translateY(100%); } }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes indeterminate { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+}
+
+/* ───────────── Non-Tailwind layout tokens (use as `h-(--control-md)`, `w-(--layout-sidebar)`) ───────────── */
+:root {
+  --layout-sidebar: 15rem; /* 240 */
+  --layout-sidebar-collapsed: 3.5rem; /* 56 */
+  --layout-header: 3rem; /* 48 — app top bar */
+  --layout-header-marketing: 4rem; /* 64 */
+  --layout-gutter: 1rem; /* page side padding, mobile */
+  --layout-gutter-lg: 2rem; /* page side padding, ≥ lg */
+
+  --control-xs: 1.5rem; /* 24 — inline chips, table actions */
+  --control-sm: 1.75rem; /* 28 */
+  --control-md: 2rem; /* 32 — default */
+  --control-lg: 2.5rem; /* 40 — marketing, primary CTAs */
+
+  --row-compact: 2rem; /* 32 — dense tables */
+  --row-default: 2.5rem; /* 40 */
+  --row-comfortable: 3rem; /* 48 */
+
+  --duration-fast: 120ms; /* hover, press */
+  --duration-base: 180ms; /* menus, tabs, toggles */
+  --duration-slow: 260ms; /* drawers, large layout changes */
+
+  color-scheme: dark;
+}
+
+/* Touch devices get larger hit targets from the same components. */
+@media (pointer: coarse) {
+  :root {
+    --control-xs: 2rem;
+    --control-sm: 2.25rem;
+    --control-md: 2.5rem;
+    --control-lg: 2.75rem;
+    --row-compact: 2.5rem;
+    --row-default: 2.75rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --layout-gutter: var(--layout-gutter-lg);
+  }
+}
+
+/* ───────────── Light theme ───────────── */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --color-bg: #f4f4f3;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #ffffff;
+  --color-surface-hover: #f3f3f2;
+  --color-surface-active: #e9e9e7;
+  --color-surface-sunken: #f5f5f4;
+
+  --color-border: #e3e3e0;
+  --color-border-subtle: #ededea;
+  --color-border-strong: #c9c9c5;
+
+  --color-fg: #0a0a0a;
+  --color-fg-muted: #525252;
+  --color-fg-subtle: #666666;
+  --color-fg-disabled: #a8a8a8;
+  --color-fg-on-accent: #ffffff;
+  --color-fg-on-status: #0a0a0a;
+
+  --color-accent: #6b4ee6;
+  --color-accent-hover: #5b3fd6;
+  --color-accent-solid: #d4380f;
+  --color-accent-solid-hover: #bf320d;
+  --color-accent-subtle: #eeeafe;
+  --color-accent-text: #5b3fd6;
+  --color-ring: #6b4ee6;
+  --color-selection: #dcd5fd;
+
+  --color-success: #16a571;
+  --color-success-subtle: #e5f6ee;
+  --color-success-text: #0b7a51;
+  --color-warning: #c9a400;
+  --color-warning-subtle: #fbf6d6;
+  --color-warning-text: #6e5a00;
+  --color-danger: #d93d4a;
+  --color-danger-subtle: #fce9eb;
+  --color-danger-text: #b42b38;
+  --color-danger-solid: #d02f3d;
+  --color-danger-solid-hover: #b92633;
+
+  --color-severity-critical: #d4380f;
+  --color-severity-high: #e06a2b;
+  --color-severity-medium: #c9a400;
+  --color-severity-low: #6b4ee6;
+  --color-severity-info: #7a7a7a;
+
+  --color-rating-a: #14a06a;
+  --color-rating-b: #6baf2e;
+  --color-rating-c: #c9a400;
+  --color-rating-d: #e06a2b;
+  --color-rating-e: #d4380f;
+
+  --color-chart-1: #6b4ee6;
+  --color-chart-2: #e8501f;
+  --color-chart-3: #12a56f;
+  --color-chart-4: #c9a400;
+  --color-chart-5: #d6468f;
+  --color-chart-6: #1e8fc4;
+  --color-chart-7: #9c88f0;
+  --color-chart-8: #5bbf8f;
+  --color-chart-other: #9c9c9c;
+  --color-chart-track: #ececea;
+
+  --shadow-xs: 0 1px 0 0 rgb(10 10 10 / 0.04);
+  --shadow-card: 0 1px 2px 0 rgb(10 10 10 / 0.04);
+  --shadow-sm: 0 1px 2px 0 rgb(10 10 10 / 0.06);
+  --shadow-overlay: 0 0 0 1px rgb(10 10 10 / 0.06), 0 8px 24px -4px rgb(10 10 10 / 0.12), 0 2px 6px -1px rgb(10 10 10 / 0.06);
+  --shadow-dialog: 0 0 0 1px rgb(10 10 10 / 0.06), 0 24px 64px -12px rgb(10 10 10 / 0.25);
+}

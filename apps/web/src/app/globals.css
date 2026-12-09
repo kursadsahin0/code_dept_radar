@@ -1,0 +1,133 @@
+@import 'tailwindcss';
+@import '../styles/tokens.css';
+
+/* Theme switching is attribute-based (set by next-themes on <html>). */
+@custom-variant dark (&:where(:root:not([data-theme='light']) *));
+@custom-variant light (&:where([data-theme='light'], [data-theme='light'] *));
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  ::selection {
+    background-color: var(--color-selection);
+    color: var(--color-fg);
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+  }
+
+  /* Visible focus only for keyboard users; components add `focus-ring` for consistent styling. */
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  /* Thin, theme-aware scrollbars. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-strong) transparent;
+  }
+}
+
+/* ───────────── Shared utilities ───────────── */
+
+/* Standard focus indicator: 2px ring with a 2px offset in the page background color. */
+@utility focus-ring {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  &:focus-visible {
+    outline-color: var(--color-ring);
+  }
+}
+
+/* Focus indicator for elements inside tight containers (menus, table rows). */
+@utility focus-ring-inset {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  &:focus-visible {
+    outline-color: var(--color-ring);
+  }
+}
+
+/* Tabular figures for metrics so numbers don't shift width. */
+@utility numeric {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/* ───────────── Marketing surfaces ───────────── */
+
+/* Faint 48px grid that fades out from the top center. Decorative only. */
+@utility hero-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--color-border) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--color-border) 55%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, black 30%, transparent 75%);
+}
+
+/* Dotted texture used inside empty and placeholder panels. */
+@utility dot-grid {
+  background-image: radial-gradient(color-mix(in oklab, var(--color-fg) 9%, transparent) 1px, transparent 1px);
+  background-size: 8px 8px;
+}
+
+/* Soft accent light behind hero and product previews. */
+@utility hero-glow {
+  background: radial-gradient(
+    ellipse 60% 50% at 50% 0%,
+    color-mix(in oklab, var(--color-accent) 22%, transparent),
+    transparent 70%
+  );
+}
+
+/* Hero entrance: CSS-only so the LCP text is painted immediately (no JS gate). */
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@utility animate-hero {
+  animation: hero-rise 0.7s var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+/* ───────────── Reduced motion ───────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* Loading indicators keep a slow, non-spatial cue instead of motion. */
+  .motion-safe-spin {
+    animation: none !important;
+  }
+}

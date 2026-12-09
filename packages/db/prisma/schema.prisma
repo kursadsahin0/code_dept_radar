@@ -1,0 +1,979 @@
+// Code Debt Radar — database schema (Phase 04 foundation, Phase 06 projects and GitHub integration).
+// Conventions (docs/DATABASE_SCHEMA.md §1): PascalCase models mapped to snake_case tables,
+// timestamptz(3) timestamps, tenant-owned rows carry `organizationId`, cascades from Organization.
+//
+// Identity: user, session and account (linked sign-in provider, Google via Firebase Auth) plus rateLimit
+// for request throttling. See docs/SYSTEM_ARCHITECTURE.md.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  // Extensionless imports: resolved by the Next.js bundler, Vitest and TS "Bundler" resolution.
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Identity (Better Auth) ─────────────────────────────
+
+model User {
+  id            String   @id @default(cuid(2))
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  accounts             Account[]
+  sessions             Session[]
+  memberships          OrganizationMember[]
+  personalOrganization Organization?        @relation("PersonalOrganization")
+  invitationsSent      Invitation[]         @relation("InvitedBy")
+  projectsCreated      Project[]            @relation("ProjectCreatedBy")
+  githubConnections    GitHubConnection[]   @relation("GitHubConnectedBy")
+  analysesTriggered    Analysis[]           @relation("AnalysisTriggeredBy")
+  notifications        Notification[]
+  issuesTriaged        AnalysisIssue[]      @relation("IssueStatusChangedBy")
+  issueEvents          IssueEvent[]         @relation("IssueEventActor")
+  reportsCreated       Report[]             @relation("ReportCreatedBy")
+
+  @@map("users")
+}
+
+/// Linked sign-in provider. Google accounts use the Firebase user id as `accountId`
+/// (providerId `google.com`). No credentials or provider tokens are stored.
+model Account {
+  id         String   @id @default(cuid(2))
+  userId     String   @map("user_id")
+  accountId  String   @map("account_id")
+  providerId String   @map("provider_id")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+/// Server-side sessions (revocable). The cookie carries a signed token; this row is the source of truth.
+model Session {
+  id                   String   @id @default(cuid(2))
+  userId               String   @map("user_id")
+  token                String   @unique
+  expiresAt            DateTime @map("expires_at") @db.Timestamptz(3)
+  ipAddress            String?  @map("ip_address")
+  userAgent            String?  @map("user_agent")
+  /// Organization the user is currently working in. Validated against membership on every request.
+  activeOrganizationId String?  @map("active_organization_id")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeOrganization Organization? @relation(fields: [activeOrganizationId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Rate-limit counters for authentication endpoints (shared across app instances).
+model RateLimit {
+  id          String @id @default(cuid(2))
+  key         String @unique
+  count       Int
+  lastRequest BigInt @map("last_request")
+
+  @@map("rate_limits")
+}
+
+// ───────────────────────────── Tenancy ─────────────────────────────
+
+enum OrganizationKind {
+  PERSONAL
+  TEAM
+}
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model Organization {
+  id              String           @id @default(cuid(2))
+  name            String
+  slug            String           @unique
+  kind            OrganizationKind @default(TEAM)
+  /// Set only for the workspace created at registration. Unique, so retried registrations
+  /// can never create a second personal organization for the same user.
+  personalOwnerId String?          @unique @map("personal_owner_id")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  personalOwner          User?                   @relation("PersonalOrganization", fields: [personalOwnerId], references: [id], onDelete: Cascade)
+  members                OrganizationMember[]
+  invitations            Invitation[]
+  projects               Project[]
+  repositories           Repository[]
+  githubConnections      GitHubConnection[]
+  analyses               Analysis[]
+  issues                 AnalysisIssue[]
+  debtScores             DebtScore[]
+  debtRuleConfigurations DebtRuleConfiguration[]
+  issueEvents            IssueEvent[]
+  trendSnapshots         AnalysisTrendSnapshot[]
+  notifications          Notification[]
+  activeSessions         Session[]
+  reports                Report[]
+
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String   @id @default(cuid(2))
+  organizationId String   @map("organization_id")
+  userId         String   @map("user_id")
+  role           OrgRole
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+/// Invitations are accepted with a one-time token; only its SHA-256 hash is stored.
+model Invitation {
+  id             String    @id @default(cuid(2))
+  organizationId String    @map("organization_id")
+  email          String
+  role           OrgRole
+  tokenHash      String    @unique @map("token_hash")
+  invitedById    String?   @map("invited_by_id")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt     DateTime? @map("accepted_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User?        @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, email])
+  @@map("invitations")
+}
+
+// ───────────────────────────── Integrations, projects & repositories ─────────────────────────────
+
+enum GitProvider {
+  GITHUB
+  GITLAB
+  BITBUCKET
+  OTHER
+}
+
+enum GitConnectionStatus {
+  ACTIVE
+  /// Suspended on GitHub by the account owner; access returns when it is unsuspended.
+  SUSPENDED
+  /// The app was uninstalled on GitHub. Kept until the organization removes the connection.
+  REVOKED
+}
+
+/// One GitHub App installation linked to an organization (the "GitInstallation" of
+/// docs/DATABASE_SCHEMA.md). No user OAuth token is stored: repository access uses short-lived
+/// installation tokens, cached here encrypted (AES-256-GCM, see apps/web/src/server/crypto.ts).
+model GitHubConnection {
+  id                  String              @id @default(cuid(2))
+  organizationId      String              @map("organization_id")
+  /// GitHub App installation id. One installation maps to exactly one organization.
+  installationId      String              @unique @map("installation_id")
+  /// GitHub account (user or organization) the app is installed on.
+  accountId           String              @map("account_id")
+  accountLogin        String              @map("account_login")
+  /// "User" | "Organization"
+  accountType         String              @map("account_type")
+  /// "all" | "selected" — which repositories the installation may read.
+  repositorySelection String              @default("selected") @map("repository_selection")
+  status              GitConnectionStatus @default(ACTIVE)
+  /// Cached installation access token, encrypted. Never sent to the browser or logged.
+  tokenCiphertext     String?             @map("token_ciphertext")
+  tokenExpiresAt      DateTime?           @map("token_expires_at") @db.Timestamptz(3)
+  connectedById       String?             @map("connected_by_id")
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  connectedBy  User?        @relation("GitHubConnectedBy", fields: [connectedById], references: [id], onDelete: SetNull)
+  repositories Repository[]
+
+  @@index([organizationId])
+  @@map("github_connections")
+}
+
+enum RepositorySyncStatus {
+  NOT_SYNCED
+  SYNCING
+  SYNCED
+  FAILED
+}
+
+enum RepositoryVisibility {
+  PUBLIC
+  PRIVATE
+  INTERNAL
+}
+
+/// Repository metadata. Rows with a `connectionId` were verified through a GitHub connection and can
+/// be synchronized; rows without one are URL-only records (metadata typed in by a user).
+model Repository {
+  id              String               @id @default(cuid(2))
+  organizationId  String               @map("organization_id")
+  connectionId    String?              @map("connection_id")
+  provider        GitProvider
+  /// Provider repository id (stable across renames). Null for URL-only records.
+  externalId      String?              @map("external_id")
+  owner           String
+  name            String
+  fullName        String               @map("full_name")
+  description     String?
+  /// Web URL of the repository (GitHub `html_url`).
+  url             String
+  defaultBranch   String               @default("main") @map("default_branch")
+  visibility      RepositoryVisibility @default(PRIVATE)
+  primaryLanguage String?              @map("primary_language")
+  syncStatus      RepositorySyncStatus @default(NOT_SYNCED) @map("sync_status")
+  /// User-safe reason of the last failed synchronization.
+  syncError       String?              @map("sync_error")
+  lastSyncedAt    DateTime?            @map("last_synced_at") @db.Timestamptz(3)
+  /// Set when the connection lost access to this repository (uninstalled, deselected, deleted).
+  accessRevokedAt DateTime?            @map("access_revoked_at") @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  connection   GitHubConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  project      Project?
+  analyses     Analysis[]
+
+  @@unique([organizationId, provider, fullName])
+  @@unique([connectionId, externalId])
+  @@index([organizationId])
+  @@map("repositories")
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+model Project {
+  id             String        @id @default(cuid(2))
+  organizationId String        @map("organization_id")
+  name           String
+  slug           String
+  description    String?
+  /// Mirrors `archivedAt` (ARCHIVED exactly when it is set); both change in one update.
+  status         ProjectStatus @default(ACTIVE)
+  /// A repository belongs to at most one project.
+  repositoryId   String?       @unique @map("repository_id")
+  /// Branch to analyze. Null means the repository's default branch.
+  analysisBranch String?       @map("analysis_branch")
+  /// Patterns excluded from analysis, in .gitignore syntax (`!name/` re-includes a default exclusion).
+  ignoredPaths   String[]      @default([]) @map("ignored_paths")
+  archivedAt     DateTime?     @map("archived_at") @db.Timestamptz(3)
+  createdById    String?       @map("created_by_id")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization           Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  repository             Repository?             @relation(fields: [repositoryId], references: [id], onDelete: SetNull)
+  createdBy              User?                   @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  analyses               Analysis[]
+  issues                 AnalysisIssue[]
+  debtScores             DebtScore[]
+  debtRuleConfigurations DebtRuleConfiguration[]
+  issueEvents            IssueEvent[]
+  trendSnapshots         AnalysisTrendSnapshot[]
+  reports                Report[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId, archivedAt])
+  @@map("projects")
+}
+
+/// Inbound webhook idempotency: a delivery id is processed at most once.
+model WebhookDelivery {
+  /// Provider delivery id (GitHub `X-GitHub-Delivery`).
+  id          String    @id
+  provider    String
+  eventType   String    @map("event_type")
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  @@index([provider, receivedAt])
+  @@map("webhook_deliveries")
+}
+
+// ───────────────────────────── Analysis ─────────────────────────────
+
+/// Lifecycle of an analysis. Transitions are enforced in code (packages/shared/src/domain.ts).
+enum AnalysisStatus {
+  PENDING
+  QUEUED
+  FETCHING
+  DISCOVERING_FILES
+  DETECTING_LANGUAGES
+  PARSING
+  COLLECTING_METRICS
+  DETECTING_DEBT
+  PERSISTING
+  COMPLETED
+  FAILED
+  CANCELLED
+  TIMED_OUT
+}
+
+enum AnalysisJobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum FileParserStatus {
+  PARSED
+  SKIPPED
+  FAILED
+}
+
+enum AnalysisTrigger {
+  MANUAL
+  PUSH
+  SCHEDULE
+  UPLOAD
+  API
+}
+
+enum DebtRating {
+  A
+  B
+  C
+  D
+  E
+}
+
+model Analysis {
+  id                 String          @id @default(cuid(2))
+  organizationId     String          @map("organization_id")
+  projectId          String          @map("project_id")
+  /// Repository the analysis read. Kept as a name snapshot when the repository is unlinked later.
+  repositoryId       String?         @map("repository_id")
+  repositoryFullName String?         @map("repository_full_name")
+  /// Per-project sequence for display (#42).
+  number             Int
+  status             AnalysisStatus  @default(PENDING)
+  trigger            AnalysisTrigger
+  triggeredById      String?         @map("triggered_by_id")
+  /// Requested branch; null until the worker resolves the repository's default branch.
+  branch             String?
+  /// Commit the analysis read, resolved by the worker.
+  commitSha          String?         @map("commit_sha")
+  healthScore        Int?            @map("health_score")
+  rating             DebtRating?
+  debtMinutes        Int?            @map("debt_minutes")
+  /// Set by the debt detection engine once it has evaluated this analysis. Scores are derived
+  /// only from evaluated analyses, so an analysis without findings is never shown as debt-free.
+  debtEvaluatedAt    DateTime?       @map("debt_evaluated_at") @db.Timestamptz(3)
+  /// Code lines of successfully parsed files.
+  linesOfCode        Int?            @map("lines_of_code")
+  /// Files in the repository archive (regular files and links).
+  totalFiles         Int?            @map("total_files")
+  /// Files parsed successfully.
+  filesAnalyzed      Int?            @map("files_analyzed")
+  skippedFiles       Int?            @map("skipped_files")
+  failedFiles        Int?            @map("failed_files")
+  /// Machine-readable failure reason (see ANALYSIS_ERROR_MESSAGE).
+  errorCode          String?         @map("error_code")
+  /// User-safe failure message.
+  errorMessage       String?         @map("error_message")
+  /// Set when a user asks to cancel; the worker stops at its next checkpoint.
+  cancelRequestedAt  DateTime?       @map("cancel_requested_at") @db.Timestamptz(3)
+  /// The analysis this one retries, if it was started with "Retry".
+  retryOfId          String?         @map("retry_of_id")
+  queuedAt           DateTime        @default(now()) @map("queued_at") @db.Timestamptz(3)
+  startedAt          DateTime?       @map("started_at") @db.Timestamptz(3)
+  /// Completion time of any terminal status.
+  finishedAt         DateTime?       @map("finished_at") @db.Timestamptz(3)
+  durationMs         Int?            @map("duration_ms")
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project       Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  repository    Repository?            @relation(fields: [repositoryId], references: [id], onDelete: SetNull)
+  triggeredBy   User?                  @relation("AnalysisTriggeredBy", fields: [triggeredById], references: [id], onDelete: SetNull)
+  retryOf       Analysis?              @relation("AnalysisRetry", fields: [retryOfId], references: [id], onDelete: SetNull)
+  retries       Analysis[]             @relation("AnalysisRetry")
+  issues        AnalysisIssue[]
+  job           AnalysisJob?
+  files         AnalysisFile[]
+  summary       AnalysisSummary?
+  debtScore     DebtScore?
+  ruleRuns      AnalysisRuleRun[]
+  issueEvents   IssueEvent[]
+  trendSnapshot AnalysisTrendSnapshot?
+
+  @@unique([projectId, number])
+  @@index([organizationId, projectId, queuedAt(sort: Desc)])
+  @@index([organizationId, status])
+  @@index([repositoryId])
+  @@index([retryOfId])
+  /// Historical analytics: the analyses of one branch in completion order.
+  @@index([projectId, branch, finishedAt])
+  @@map("analyses")
+}
+
+/// Background job that runs one analysis. Claimed by workers with `FOR UPDATE SKIP LOCKED`.
+model AnalysisJob {
+  id          String            @id @default(cuid(2))
+  analysisId  String            @unique @map("analysis_id")
+  status      AnalysisJobStatus @default(QUEUED)
+  /// Times a worker started this job.
+  attempts    Int               @default(0)
+  maxAttempts Int               @default(3) @map("max_attempts")
+  /// Earliest time the job may be claimed (retry backoff).
+  runAfter    DateTime          @default(now()) @map("run_after") @db.Timestamptz(3)
+  /// Heartbeat of the worker holding the job; a stale value means the worker died.
+  lockedAt    DateTime?         @map("locked_at") @db.Timestamptz(3)
+  lockedBy    String?           @map("locked_by")
+  startedAt   DateTime?         @map("started_at") @db.Timestamptz(3)
+  completedAt DateTime?         @map("completed_at") @db.Timestamptz(3)
+  /// Internal failure description of the last attempt (no secrets, no source code).
+  lastError   String?           @map("last_error")
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAfter])
+  @@map("analysis_jobs")
+}
+
+/// One file of an analyzed repository with its metrics. Reached through its analysis, which
+/// carries the organization. A metric is null when it was not measured.
+model AnalysisFile {
+  id                      String           @id @default(cuid(2))
+  analysisId              String           @map("analysis_id")
+  filePath                String           @map("file_path")
+  /// Language detected by the engine (LanguageId), null for unsupported file types.
+  language                String?
+  parserStatus            FileParserStatus @map("parser_status")
+  /// Why the file was skipped (SkipReason); set exactly when parserStatus is SKIPPED.
+  skipReason              String?          @map("skip_reason")
+  /// Parser that produced the metrics, e.g. `typescript@6.0.3`.
+  parser                  String?
+  fileSize                Int              @map("file_size")
+  totalLines              Int?             @map("total_lines")
+  codeLines               Int?             @map("code_lines")
+  commentLines            Int?             @map("comment_lines")
+  blankLines              Int?             @map("blank_lines")
+  functionCount           Int?             @map("function_count")
+  classCount              Int?             @map("class_count")
+  importCount             Int?             @map("import_count")
+  exportCount             Int?             @map("export_count")
+  totalComplexity         Int?             @map("total_complexity")
+  maxComplexity           Int?             @map("max_complexity")
+  averageComplexity       Float?           @map("average_complexity")
+  maxFunctionLength       Int?             @map("max_function_length")
+  maxNestingDepth         Int?             @map("max_nesting_depth")
+  maxParameterCount       Int?             @map("max_parameter_count")
+  /// Sum of the line counts of every function of the file. Null for analyses made before it was measured.
+  totalFunctionLength     Int?             @map("total_function_length")
+  /// Functions above the engine's fixed high-complexity limit, over every function of the file.
+  highComplexityFunctions Int?             @map("high_complexity_functions")
+  /// Hash of the file's bytes: the same content at another path is a moved file.
+  contentHash             String?          @map("content_hash")
+  /// Hash of the file's functions; survives edits outside function bodies.
+  structureHash           String?          @map("structure_hash")
+  /// Per-function metrics of the most complex functions (FunctionMetrics[]).
+  functions               Json?
+  errorMessage            String?          @map("error_message")
+
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@unique([analysisId, filePath])
+  @@index([analysisId, parserStatus])
+  @@index([analysisId, contentHash])
+  @@index([analysisId, structureHash])
+  @@map("analysis_files")
+}
+
+/// Repository-level metrics of a completed analysis. File counts live on the analysis itself.
+model AnalysisSummary {
+  analysisId        String   @id @map("analysis_id")
+  totalLines        Int      @map("total_lines")
+  codeLines         Int      @map("code_lines")
+  commentLines      Int      @map("comment_lines")
+  blankLines        Int      @map("blank_lines")
+  functionCount     Int      @map("function_count")
+  classCount        Int      @map("class_count")
+  importCount       Int      @map("import_count")
+  exportCount       Int      @map("export_count")
+  averageComplexity Float?   @map("average_complexity")
+  maxComplexity     Int?     @map("max_complexity")
+  maxFunctionLength Int?     @map("max_function_length")
+  maxNestingDepth   Int?     @map("max_nesting_depth")
+  maxParameterCount Int?     @map("max_parameter_count")
+  /// Language distribution measured by the engine (LanguageStat[]), separate from GitHub's own field.
+  languages         Json
+  /// Skipped files per reason, counting every skipped file even when its row was not stored.
+  skipReasons       Json     @map("skip_reasons")
+  /// Skipped files not stored as rows because of the row cap.
+  unrecordedSkips   Int      @default(0) @map("unrecorded_skips")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@map("analysis_summaries")
+}
+
+enum IssueCategory {
+  COMPLEXITY
+  DUPLICATION
+  DEAD_CODE
+  LONG_FUNCTION
+  LARGE_FILE
+  EXCESSIVE_PARAMETERS
+  DEEP_NESTING
+  NAMING
+  MAINTAINABILITY
+  DEPENDENCY_RISK
+  DEPRECATED_PACKAGE
+  CODE_SMELL
+  SECURITY
+}
+
+/// Ordered from least to most severe (the order is used for sorting).
+enum Severity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum Confidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum IssueCertainty {
+  DEFINITE
+  POTENTIAL
+}
+
+enum IssueStatus {
+  OPEN
+  REOPENED
+  ACKNOWLEDGED
+  RESOLVED
+  WONT_FIX
+  FALSE_POSITIVE
+}
+
+model AnalysisIssue {
+  id                String         @id @default(cuid(2))
+  organizationId    String         @map("organization_id")
+  projectId         String         @map("project_id")
+  analysisId        String         @map("analysis_id")
+  /// Stable identity across analyses (docs/DATABASE_SCHEMA.md §3.1).
+  fingerprint       String
+  ruleId            String         @map("rule_id")
+  category          IssueCategory
+  severity          Severity
+  /// Version of the rule that produced the issue.
+  ruleVersion       Int            @default(1) @map("rule_version")
+  /// Band of `confidenceScore` (HIGH from 80, MEDIUM from 60).
+  confidence        Confidence     @default(HIGH)
+  /// 0–100, calculated by the engine (docs/SEVERITY_METHODOLOGY.md).
+  confidenceScore   Int            @default(100) @map("confidence_score")
+  /// DEFINITE: the reported fact is certain. POTENTIAL: the problem is a judgment over measurements.
+  certainty         IssueCertainty @default(DEFINITE)
+  status            IssueStatus    @default(OPEN)
+  title             String
+  description       String
+  /// Rule-based remediation guidance.
+  suggestion        String?
+  /// Estimated remediation effort.
+  effortMinutes     Int            @map("effort_minutes")
+  filePath          String         @map("file_path")
+  /// Language of the file (engine LanguageId). Null for issues recorded before P09.
+  language          String?
+  startLine         Int            @map("start_line")
+  endLine           Int?           @map("end_line")
+  /// Function, class or variable the issue is about.
+  symbolName        String?        @map("symbol_name")
+  /// First line of the enclosing function, when the issue lies in one.
+  scopeLine         Int?           @map("scope_line")
+  /// Measured values behind the issue, as reported by the rule.
+  evidence          Json?
+  /// When this fingerprint was first detected in the project.
+  firstDetectedAt   DateTime       @default(now()) @map("first_detected_at") @db.Timestamptz(3)
+  statusChangedAt   DateTime?      @map("status_changed_at") @db.Timestamptz(3)
+  statusChangedById String?        @map("status_changed_by_id")
+  statusNote        String?        @map("status_note")
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project         Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  analysis        Analysis     @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  statusChangedBy User?        @relation("IssueStatusChangedBy", fields: [statusChangedById], references: [id], onDelete: SetNull)
+
+  @@unique([analysisId, fingerprint])
+  @@index([organizationId, projectId, status, severity])
+  @@index([organizationId, category])
+  /// History of one finding across analyses (first-detected date).
+  @@index([projectId, fingerprint])
+  /// Issue explorer: one analysis, most severe first; and its file hotspots.
+  @@index([analysisId, severity, confidenceScore])
+  @@index([analysisId, filePath])
+  @@map("analysis_issues")
+}
+
+// ───────────────────────────── Notifications ─────────────────────────────
+
+enum IssueEventType {
+  DETECTED
+  REAPPEARED
+  DISAPPEARED
+  STATUS_CHANGED
+}
+
+/// History of one finding (a fingerprint within a project) across analyses and user decisions.
+model IssueEvent {
+  id             String         @id @default(cuid(2))
+  organizationId String         @map("organization_id")
+  projectId      String         @map("project_id")
+  fingerprint    String
+  /// Analysis in which the event happened.
+  analysisId     String?        @map("analysis_id")
+  type           IssueEventType
+  fromStatus     IssueStatus?   @map("from_status")
+  toStatus       IssueStatus?   @map("to_status")
+  /// User who changed the status; null for events recorded by the engine.
+  actorId        String?        @map("actor_id")
+  note           String?
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  analysis     Analysis?    @relation(fields: [analysisId], references: [id], onDelete: SetNull)
+  actor        User?        @relation("IssueEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, fingerprint, createdAt])
+  @@index([organizationId])
+  @@index([analysisId, type])
+  @@map("issue_events")
+}
+
+enum DebtScoreStatus {
+  OK
+  INSUFFICIENT_DATA
+}
+
+/// Technical debt score of one analysis, as calculated when the analysis completed
+/// (docs/DEBT_SCORE_METHODOLOGY.md). A snapshot: later status changes do not rewrite it.
+model DebtScore {
+  id                     String          @id @default(cuid(2))
+  organizationId         String          @map("organization_id")
+  projectId              String          @map("project_id")
+  analysisId             String          @unique @map("analysis_id")
+  status                 DebtScoreStatus
+  /// 0–100, higher is healthier. Null when the status is INSUFFICIENT_DATA.
+  score                  Int?
+  /// 0–100: how much of the code the score rests on.
+  confidence             Int
+  methodologyVersion     Int             @map("methodology_version")
+  insufficientReason     String?         @map("insufficient_reason")
+  /// Unresolved issues.
+  totalIssues            Int             @map("total_issues")
+  criticalCount          Int             @map("critical_count")
+  highCount              Int             @map("high_count")
+  mediumCount            Int             @map("medium_count")
+  lowCount               Int             @map("low_count")
+  infoCount              Int             @map("info_count")
+  weightedPoints         Float           @map("weighted_points")
+  linesOfCode            Int             @map("lines_of_code")
+  affectedFiles          Int             @map("affected_files")
+  affectedFunctions      Int             @map("affected_functions")
+  estimatedEffortMinutes Int             @map("estimated_effort_minutes")
+  /// { [category]: { issues, points } }
+  categories             Json
+  createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  analysis     Analysis     @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, projectId])
+  @@map("debt_scores")
+}
+
+/// Per-project override of one debt rule. A rule without a row runs with its defaults.
+/// One row per completed analysis: the values the historical analytics charts read
+/// (docs/HISTORICAL_SNAPSHOTS.md). Derived entirely from the analysis' own rows and rebuilt
+/// idempotently, so it is a read model and never a source of truth.
+model AnalysisTrendSnapshot {
+  id                      String          @id @default(cuid(2))
+  organizationId          String          @map("organization_id")
+  projectId               String          @map("project_id")
+  analysisId              String          @unique @map("analysis_id")
+  /// Version of the snapshot calculation that produced this row.
+  snapshotVersion         Int             @map("snapshot_version")
+  /// Branch the analysis read. Trends never mix branches.
+  branch                  String?
+  /// Completion time of the analysis: the point's position in time.
+  snapshotDate            DateTime        @map("snapshot_date") @db.Timestamptz(3)
+  /// Earlier analysis of the same branch the lifecycle values compare with. Null for the first one.
+  previousAnalysisId      String?         @map("previous_analysis_id")
+  scoreStatus             DebtScoreStatus @map("score_status")
+  /// Technical Debt Score with the issues' current statuses. Null when the data was insufficient.
+  technicalDebtScore      Int?            @map("technical_debt_score")
+  /// Score methodology of the analysis. Scores of different versions are not compared.
+  methodologyVersion      Int             @map("methodology_version")
+  /// Rules, rule versions, thresholds and overrides the analysis ran with.
+  rulesSignature          String          @map("rules_signature")
+  /// Parsers that measured the files, e.g. `typescript@6.0.3`.
+  parserSignature         String          @map("parser_signature")
+  /// Rules left out of the lifecycle comparison because they ran differently in the two analyses.
+  excludedRules           Int             @default(0) @map("excluded_rules")
+  /// Every issue detected, whatever its status.
+  totalIssues             Int             @map("total_issues")
+  /// OPEN and REOPENED.
+  openIssues              Int             @map("open_issues")
+  acknowledgedIssues      Int             @map("acknowledged_issues")
+  /// Marked resolved by a user while still detected in the code.
+  resolvedIssues          Int             @map("resolved_issues")
+  /// WONT_FIX and FALSE_POSITIVE.
+  ignoredIssues           Int             @map("ignored_issues")
+  /// Unresolved issues (open, reopened, acknowledged) by severity.
+  criticalIssues          Int             @map("critical_issues")
+  highIssues              Int             @map("high_issues")
+  mediumIssues            Int             @map("medium_issues")
+  lowIssues               Int             @map("low_issues")
+  infoIssues              Int             @map("info_issues")
+  /// Lifecycle against `previousAnalysisId`; null when there is no earlier analysis to compare with.
+  newIssues               Int?            @map("new_issues")
+  reappearedIssues        Int?            @map("reappeared_issues")
+  persistentIssues        Int?            @map("persistent_issues")
+  /// Gone from the code, and the file was analyzed again or no longer exists.
+  disappearedIssues       Int?            @map("disappeared_issues")
+  /// Not detected again, but the file was not analyzed this time: no evidence either way.
+  unverifiedGoneIssues    Int?            @map("unverified_gone_issues")
+  /// Status changes users made while this was the latest analysis (distinct issues).
+  manuallyResolved        Int             @default(0) @map("manually_resolved")
+  manuallyIgnored         Int             @default(0) @map("manually_ignored")
+  manuallyReopened        Int             @default(0) @map("manually_reopened")
+  /// Estimated effort of the unresolved issues (P08 methodology: overlapping work counted once).
+  estimatedEffortMinutes  Int             @map("estimated_effort_minutes")
+  /// Estimated effort of every detected issue.
+  detectedEffortMinutes   Int             @map("detected_effort_minutes")
+  newEffortMinutes        Int?            @map("new_effort_minutes")
+  removedEffortMinutes    Int?            @map("removed_effort_minutes")
+  totalFiles              Int             @map("total_files")
+  analyzedFiles           Int             @map("analyzed_files")
+  totalLines              Int             @map("total_lines")
+  codeLines               Int             @map("code_lines")
+  functionCount           Int             @map("function_count")
+  /// Functions whose own metrics were stored (the engine keeps the most complex ones of each file).
+  functionsMeasured       Int             @map("functions_measured")
+  averageComplexity       Float?          @map("average_complexity")
+  maximumComplexity       Int?            @map("maximum_complexity")
+  averageFunctionLength   Float?          @map("average_function_length")
+  highComplexityFunctions Int             @map("high_complexity_functions")
+  largeFiles              Int             @map("large_files")
+  deepNestingFiles        Int             @map("deep_nesting_files")
+  /// Parsed files per language: [{ language, files, codeLines, totalLines }].
+  languages               Json
+  createdAt               DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  analysis     Analysis     @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  /// Trend queries: one project, one branch, a date range.
+  @@index([organizationId, projectId, branch, snapshotDate])
+  @@map("analysis_trend_snapshots")
+}
+
+model DebtRuleConfiguration {
+  id               String    @id @default(cuid(2))
+  organizationId   String    @map("organization_id")
+  projectId        String    @map("project_id")
+  ruleId           String    @map("rule_id")
+  enabled          Boolean   @default(true)
+  /// { [thresholdKey]: number } — only the overridden thresholds.
+  thresholds       Json      @default("{}")
+  severityOverride Severity? @map("severity_override")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, ruleId])
+  @@index([organizationId])
+  @@map("debt_rule_configurations")
+}
+
+enum RuleRunStatus {
+  COMPLETED
+  FAILED
+  DISABLED
+}
+
+/// Which rules ran in an analysis, and how.
+model AnalysisRuleRun {
+  id               String        @id @default(cuid(2))
+  analysisId       String        @map("analysis_id")
+  ruleId           String        @map("rule_id")
+  ruleVersion      Int           @map("rule_version")
+  status           RuleRunStatus
+  issues           Int           @default(0)
+  /// Findings dropped because another rule already reports the same code.
+  suppressed       Int           @default(0)
+  /// Findings over the per-rule limit.
+  dropped          Int           @default(0)
+  errorMessage     String?       @map("error_message")
+  /// Thresholds the rule ran with. Null for runs recorded before P09.
+  thresholds       Json?
+  severityOverride Severity?     @map("severity_override")
+
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@unique([analysisId, ruleId])
+  @@map("analysis_rule_runs")
+}
+
+model Notification {
+  id             String    @id @default(cuid(2))
+  userId         String    @map("user_id")
+  organizationId String    @map("organization_id")
+  /// e.g. "workspace.created", "member.joined", "analysis.completed"
+  type           String
+  title          String
+  body           String?
+  /// In-app relative link, e.g. "/projects".
+  href           String?
+  readAt         DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, organizationId, readAt, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+// ───────────────────────────── Reports (P11) ─────────────────────────────
+
+enum ReportType {
+  ANALYSIS
+  EXECUTIVE_SUMMARY
+  TECHNICAL_DEBT
+  HISTORICAL_ANALYTICS
+  REMEDIATION_PROGRESS
+  COMPARISON
+}
+
+enum ReportFormat {
+  PDF
+  CSV
+  JSON
+}
+
+enum ReportStatus {
+  /// Waiting for an automatic retry after a temporary failure (see runAfter).
+  PENDING
+  /// Waiting for a runner.
+  QUEUED
+  GENERATING
+  COMPLETED
+  FAILED
+  /// The retention period passed: the file was removed, the record stays.
+  EXPIRED
+}
+
+/// A generated report file and the job that produces it (one row: a report has exactly one job).
+/// The stored file is the snapshot of the data at generation time: a completed report is never
+/// regenerated, so later changes to analyses or issues cannot alter it.
+model Report {
+  id                 String       @id @default(cuid(2))
+  organizationId     String       @map("organization_id")
+  projectId          String       @map("project_id")
+  createdById        String?      @map("created_by_id")
+  title              String
+  type               ReportType
+  format             ReportFormat
+  status             ReportStatus @default(QUEUED)
+  /// Validated request: sources, filters, sections, language, time zone (ReportParameters).
+  parameters         Json
+  /// Analyses the content was read from, resolved when the report was requested.
+  sourceAnalysisIds  String[]     @default([]) @map("source_analysis_ids")
+  /// Score methodology of the source analyses; null when they differ or have no score.
+  methodologyVersion Int?         @map("methodology_version")
+  /// Small digest of the generated content for the detail page (sections, headline numbers).
+  summary            Json?
+  /// Location in the report storage. Never sent to a client.
+  storageKey         String?      @map("storage_key")
+  fileName           String?      @map("file_name")
+  fileSize           Int?         @map("file_size")
+  /// SHA-256 of the stored file, hex.
+  checksum           String?
+  errorCode          String?      @map("error_code")
+  /// User-safe description of the failure (no secrets, no source code).
+  errorMessage       String?      @map("error_message")
+  /// 0–100, written by the runner as it works.
+  progress           Int          @default(0)
+  /// What the runner is doing (ReportStage).
+  stage              String?
+  /// Client-supplied key: a repeated request with the same key returns the same report.
+  idempotencyKey     String?      @map("idempotency_key")
+  /// Times a runner started this report.
+  attempts           Int          @default(0)
+  maxAttempts        Int          @default(3) @map("max_attempts")
+  /// Earliest time the report may be claimed (retry backoff).
+  runAfter           DateTime     @default(now()) @map("run_after") @db.Timestamptz(3)
+  /// Heartbeat of the runner holding the report; a stale value means the runner died.
+  lockedAt           DateTime?    @map("locked_at") @db.Timestamptz(3)
+  lockedBy           String?      @map("locked_by")
+  startedAt          DateTime?    @map("started_at") @db.Timestamptz(3)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt        DateTime?    @map("completed_at") @db.Timestamptz(3)
+  /// After this moment the file is removed and the report can no longer be downloaded.
+  expiresAt          DateTime?    @map("expires_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy    User?        @relation("ReportCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, projectId, createdAt])
+  @@index([status, runAfter])
+  @@index([status, expiresAt])
+  @@map("reports")
+}

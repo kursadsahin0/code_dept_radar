@@ -1,0 +1,21 @@
+{
+  "name": "@cdr/analysis-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./vocabulary": "./src/vocabulary.ts",
+    "./debt-score": "./src/debt/score.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "typescript": "6.0.3"
+  },
+  "devDependencies": {
+    "@cdr/tsconfig": "workspace:*",
+    "@types/node": "24.19.4"
+  }
+}

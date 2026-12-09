@@ -1,0 +1,24 @@
+{
+  "name": "code-debt-radar",
+  "private": true,
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "check:tokens": "pnpm --filter @cdr/web check:tokens",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @cdr/db generate",
+    "db:migrate": "pnpm --filter @cdr/db migrate:deploy",
+    "db:migrate:dev": "pnpm --filter @cdr/db migrate:dev",
+    "db:status": "pnpm --filter @cdr/db migrate:status",
+    "worker": "pnpm --filter @cdr/web worker"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.14"
+  }
+}
