@@ -1,0 +1,11 @@
+# Netlify builds the web application only. The analysis worker runs on GitHub Actions
+# (.github/workflows/analysis-worker.yml), not here.
+[build]
+  base = "apps/web"
+  # Install from the repository root (npm workspaces), then build the web package.
+  command = "cd ../.. && npm ci && npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "24"
+  NEXT_TELEMETRY_DISABLED = "1"
