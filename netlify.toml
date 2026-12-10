@@ -6,6 +6,14 @@
   command = "cd ../.. && npm ci && npm run build"
   publish = ".next"
 
+# Firebase's sign-in helper is served from the site's own domain (same origin), so browsers that block
+# third-party storage can complete the Google popup. Requests are proxied to the Firebase auth domain.
+[[redirects]]
+  from = "/__/auth/*"
+  to = "https://code-debt-radar.firebaseapp.com/__/auth/:splat"
+  status = 200
+  force = true
+
 [build.environment]
   NODE_VERSION = "22"
   NEXT_TELEMETRY_DISABLED = "1"
