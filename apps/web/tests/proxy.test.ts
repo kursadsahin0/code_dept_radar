@@ -64,6 +64,15 @@ describe('protected routes (proxy)', () => {
     const res = proxy(request('/dashboard'));
     expect(res.headers.get('content-security-policy')).toContain("'nonce-");
   });
+
+  it('allows the same-origin Firebase sign-in iframe and keeps the Firebase and Google frame sources', () => {
+    const csp = proxy(request('/')).headers.get('content-security-policy')!;
+    const frameSrc = /frame-src ([^;]*)/.exec(csp)![1]!;
+    expect(frameSrc).toContain("'self'");
+    expect(frameSrc).toContain('https://*.firebaseapp.com');
+    expect(frameSrc).toContain('https://*.google.com');
+    expect(csp).toContain("frame-ancestors 'none'");
+  });
 });
 
 describe('post-login redirect target', () => {

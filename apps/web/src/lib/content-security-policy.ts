@@ -13,7 +13,8 @@ export function buildContentSecurityPolicy(nonce: string, { production }: { prod
     "font-src 'self' data:",
     "connect-src 'self' https://*.googleapis.com https://*.google.com https://*.gstatic.com https://*.firebaseapp.com" +
       (production ? '' : ' ws://localhost:* http://localhost:*'),
-    'frame-src https://*.firebaseapp.com https://*.google.com',
+    // 'self' lets the Firebase sign-in iframe (/__/auth/iframe) load from this site, proxied by netlify.toml.
+    "frame-src 'self' https://*.firebaseapp.com https://*.google.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
