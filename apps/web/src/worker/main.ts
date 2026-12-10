@@ -17,6 +17,9 @@ const { assertSandboxBuilt } = await import('@/server/analysis/sandbox/runner');
 serverEnv();
 assertSandboxBuilt();
 
+// `npm run worker -- --once`: process what is queued, then exit (used by the GitHub Actions workflow).
+const drainAndExit = process.argv.includes('--once');
+
 const controller = new AbortController();
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -29,7 +32,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 try {
-  await runWorker({ signal: controller.signal, log: (message) => console.log(`[worker] ${new Date().toISOString()} ${message}`) });
+  await runWorker({ signal: controller.signal, drainAndExit, log: (message) => console.log(`[worker] ${new Date().toISOString()} ${message}`) });
 } finally {
   await db.$disconnect();
 }

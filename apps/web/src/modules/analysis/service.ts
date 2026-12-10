@@ -6,6 +6,7 @@ import { RUN_PHASES, TERMINAL_RUN_STATUSES } from '@cdr/shared/domain';
 
 import { isValidBranchName } from '@/server/analysis/branch';
 import { analysisConfig } from '@/server/analysis/config';
+import { dispatchAnalysisWorker } from '@/server/analysis/dispatch';
 import { ANALYSIS_ERROR_MESSAGE } from '@/server/analysis/errors';
 import { enqueueAnalysisJob } from '@/server/analysis/queue';
 import { transitionAnalysis } from '@/server/analysis/status';
@@ -57,7 +58,7 @@ async function startAnalysis(ctx: TenantContext, projectId: string, options: Sta
   if (branch !== null && !isValidBranchName(branch)) throw new AppError('INVALID', 'Enter a valid branch name.', undefined, 'branch');
 
   const { maxAttempts } = analysisConfig();
-  return db.$transaction(async (tx) => {
+  const started = await db.$transaction(async (tx) => {
     // Serializes concurrent starts for one project, so the check below cannot race.
     await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${`analysis:${project.id}`}))`);
     const running = await tx.analysis.findFirst({ where: { projectId: project.id, status: { in: ACTIVE_STATUSES } }, select: { id: true } });
@@ -83,6 +84,8 @@ async function startAnalysis(ctx: TenantContext, projectId: string, options: Sta
     await transitionAnalysis(tx, analysis.id, 'QUEUED');
     return analysis;
   });
+  await dispatchAnalysisWorker();
+  return started;
 }
 );
 

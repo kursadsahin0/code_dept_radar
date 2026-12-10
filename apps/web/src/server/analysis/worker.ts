@@ -40,7 +40,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
  * The worker loop: `concurrency` slots poll the queue until `signal` aborts, then finish the jobs
  * in flight. Any number of worker processes may run against one database.
  */
-export async function runWorker(options: { signal: AbortSignal; config?: AnalysisConfig; log?: (message: string) => void }): Promise<void> {
+export async function runWorker(options: { signal: AbortSignal; config?: AnalysisConfig; log?: (message: string) => void; /** Stop as soon as both queues are empty (one-shot runs, e.g. GitHub Actions). */ drainAndExit?: boolean }): Promise<void> {
   const config = options.config ?? analysisConfig();
   const log = options.log ?? (() => undefined);
   const workerId = createWorkerId();
@@ -67,6 +67,7 @@ export async function runWorker(options: { signal: AbortSignal; config?: Analysi
       try {
         const result = await processNextJob(`${workerId}#${index}`, config);
         if (result) log(`analysis ${result.analysisId}: ${result.outcome}`);
+        else if (options.drainAndExit) return;
         else await sleep(config.pollMs, options.signal);
       } catch (error) {
         // Usually the database being unreachable: wait and try again instead of exiting.
@@ -81,6 +82,7 @@ export async function runWorker(options: { signal: AbortSignal; config?: Analysi
       try {
         const result = await processNextReport(`${workerId}#reports`);
         if (result) log(`report ${result.reportId}: ${result.outcome}`);
+        else if (options.drainAndExit) return;
         else await sleep(config.pollMs, options.signal);
       } catch (error) {
         log(`report runner error: ${describeError(error)}`);

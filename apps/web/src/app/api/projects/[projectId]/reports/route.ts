@@ -4,6 +4,7 @@ import { createReport, listReports } from '@/modules/reports/service';
 import { apiRoute, queryOf, routeId } from '@/server/api';
 import { reportConfig } from '@/server/reports/config';
 import { runReportInline } from '@/server/reports/runner';
+import { dispatchAnalysisWorker } from '@/server/analysis/dispatch';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     async (tenant, body) => {
       const result = await createReport(tenant, routeId(projectId), body);
       if (result.created && reportConfig().inlineRunner) after(() => runReportInline(result.id));
+      else if (result.created) await dispatchAnalysisWorker();
       return result;
     },
     { mutation: true },
