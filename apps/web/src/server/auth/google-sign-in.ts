@@ -1,11 +1,9 @@
 import 'server-only';
 
-import type { DecodedIdToken } from 'firebase-admin/auth';
-
 import { ensurePersonalWorkspace } from '@/modules/organizations/service';
 import { db } from '../db';
 import { createSession } from './sessions';
-import { verifyFirebaseIdToken } from './firebase-admin';
+import { verifyFirebaseIdToken, type VerifiedFirebaseToken } from './firebase-admin';
 
 export const GOOGLE_PROVIDER_ID = 'google.com';
 
@@ -27,7 +25,7 @@ export async function signInWithGoogleIdToken(
   idToken: string,
   meta: { ipAddress?: string | null; userAgent?: string | null } = {},
 ): Promise<{ token: string; expiresAt: Date; userId: string }> {
-  let decoded: DecodedIdToken;
+  let decoded: VerifiedFirebaseToken;
   try {
     decoded = await verifyFirebaseIdToken(idToken);
   } catch (error) {
