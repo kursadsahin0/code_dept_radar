@@ -49,4 +49,4 @@ jobs:
         run: npm --workspace @cdr/web run sandbox:image
 
       - name: Drain the queue
-        run: npm run worker -- --once
+        run: npm --workspace @cdr/web run worker -- --once
