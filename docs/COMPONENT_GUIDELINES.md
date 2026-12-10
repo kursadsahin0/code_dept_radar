@@ -138,5 +138,5 @@ Usage rules:
 2. For a new primitive, scaffold with the shadcn CLI or Radix directly, then restyle with tokens and our conventions (no stock shadcn colors such as `bg-primary`/`text-muted-foreground`).
 3. Implement all interaction states (DESIGN_SYSTEM §8), keyboard behavior and accessible names.
 4. Add it to `/design-system` with realistic but clearly illustrative content.
-5. Run `pnpm --filter @cdr/web typecheck lint check:tokens` and check it at 375px, 768px and ≥ 1280px in both themes.
+5. Run `npm --workspace @cdr/web run typecheck`, `npm --workspace @cdr/web run lint` and `npm run check:tokens` and check it at 375px, 768px and ≥ 1280px in both themes.
 6. Document it in this file.

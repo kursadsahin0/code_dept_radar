@@ -3,7 +3,7 @@
  *
  * - Dark is the default theme. Light overrides live in the `[data-theme="light"]` block below.
  * - Every color used by a component must come from a token here. Components never use hex values
- *   (enforced by ESLint and `pnpm check:tokens`).
+ *   (enforced by ESLint and `npm run check:tokens`).
  * - Tailwind's default palette, type scale and radii are cleared, so utilities like `bg-blue-500`
  *   or `text-2xl` do not exist. Use semantic utilities: `bg-surface`, `text-fg-muted`, `text-title`.
  *

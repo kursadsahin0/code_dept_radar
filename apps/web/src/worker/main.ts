@@ -1,5 +1,5 @@
 /*
- * Analysis worker entry point: `pnpm worker` (see docs/WORKER_SETUP.md).
+ * Analysis worker entry point: `npm run worker` (see docs/WORKER_SETUP.md).
  * A separate Node.js process from the web app; it shares the database and the server modules.
  */
 import { existsSync } from 'node:fs';

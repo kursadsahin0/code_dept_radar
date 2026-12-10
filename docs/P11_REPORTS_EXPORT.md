@@ -55,7 +55,7 @@ Statuses: `QUEUED` → `GENERATING` → `COMPLETED`; temporary failure → `PEND
 - Permanent errors (`SOURCE_MISSING`, `SOURCE_NOT_READY`, `NO_DATA`, `NOT_COMPARABLE`, `TOO_LARGE`, `STORAGE_NOT_CONFIGURED`) are not retried; storage and unexpected errors are.
 - Only user-safe messages are stored; internal errors are logged without details.
 - Idempotency: a repeated create with the same `idempotencyKey` returns the first report.
-- Runners: the worker (`pnpm worker`) has a dedicated report slot, also sweeping stale and expired reports; the web process starts the report it just accepted with Next `after()` unless `REPORT_INLINE_RUNNER=false`. Both use the same claim.
+- Runners: the worker (`npm run worker`) has a dedicated report slot, also sweeping stale and expired reports; the web process starts the report it just accepted with Next `after()` unless `REPORT_INLINE_RUNNER=false`. Both use the same claim.
 - Limits: PDF lists at most 300 issues (CSV/JSON have all); exports stop at 100 000 rows (`TOO_LARGE`); PDF at most 600 pages. Issues and files are read in batches of 500.
 
 ## PDF

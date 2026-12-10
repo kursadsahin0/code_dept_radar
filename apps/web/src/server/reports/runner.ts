@@ -15,7 +15,7 @@ import { systemService, asSystem, asTenant } from '../tenant-scope';
  * in PostgreSQL like analyses are: a runner claims it with `FOR UPDATE SKIP LOCKED`, keeps a
  * heartbeat in `locked_at`, and every write it makes is conditional on still holding the lock.
  *
- * Runners: the worker process (`pnpm worker`) polls for reports beside analyses, and — unless
+ * Runners: the worker process (`npm run worker`) polls for reports beside analyses, and — unless
  * REPORT_INLINE_RUNNER=false — the web process starts the report it just accepted after sending
  * its response. Both use the same claim, so a report is generated once whoever gets it first.
  */

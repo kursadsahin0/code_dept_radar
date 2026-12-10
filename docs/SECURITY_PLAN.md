@@ -171,7 +171,7 @@ The worker runs every archive in a **separate Node.js process** (`apps/web/src/s
 
 ## 9. Supply chain and infrastructure
 
-- Lockfile committed; `pnpm install --frozen-lockfile` in CI; Renovate for updates (grouped, with CI); `pnpm audit` + OSV scanning in CI.
+- Lockfile committed; `npm ci` in CI; Renovate for updates (grouped, with CI); `npm audit` + OSV scanning in CI.
 - Pin GitHub Actions by commit SHA; least-privilege `GITHUB_TOKEN` permissions.
 - Container images pinned by digest, scanned (Trivy/Grype) in CI.
 - Separate cloud accounts/projects for staging and production; production DB not reachable from the public internet; least-privilege IAM roles per service (web cannot launch sandboxes; sandbox has no IAM role).

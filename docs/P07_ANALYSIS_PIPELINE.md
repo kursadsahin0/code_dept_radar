@@ -91,7 +91,7 @@ Rules:
 
 ## 7. Tests
 
-`corepack pnpm --filter @cdr/web test` — 203 tests in 12 files (35 new). GitHub is never called: `tests/analysis-fixtures.ts` builds real gzip-compressed tar archives in memory and substitutes the source adapter.
+`npm --workspace @cdr/web run test` — 203 tests in 12 files (35 new). GitHub is never called: `tests/analysis-fixtures.ts` builds real gzip-compressed tar archives in memory and substitutes the source adapter.
 
 `analysis.test.ts`:
 

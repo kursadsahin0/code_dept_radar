@@ -35,7 +35,7 @@ Phases 03 and 04 can proceed in parallel after 02 (engine packages don't depend 
 ## Phase 02 — Foundation
 
 **Scope**
-- pnpm + Turborepo monorepo per [PROJECT_STRUCTURE](./PROJECT_STRUCTURE.md); shared tsconfig/eslint/prettier; lefthook + gitleaks.
+- npm workspaces + Turborepo monorepo per [PROJECT_STRUCTURE](./PROJECT_STRUCTURE.md); shared tsconfig/eslint/prettier; lefthook + gitleaks.
 - Docker Compose for Postgres, MinIO, Mailpit.
 - `packages/config` env schemas; `packages/logger`; `packages/shared` (AppError, ids).
 - `packages/db`: Prisma schema for identity, tenancy, audit (users, accounts, sessions, organizations, memberships, invitations, audit_logs, plans, subscriptions skeleton); tenant extension; seed for plans.

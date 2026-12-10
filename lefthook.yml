@@ -1,4 +1,4 @@
-# Git hooks (installed by `pnpm install` through the "prepare" script).
+# Git hooks (installed by `npm install` through the "prepare" script).
 # CI repeats every check, so a skipped local hook never lets a problem reach master.
 
 pre-commit:
@@ -15,4 +15,4 @@ pre-commit:
 pre-push:
   commands:
     typecheck:
-      run: pnpm typecheck
+      run: npm run typecheck

@@ -5,7 +5,7 @@
 
 ## 1. Monorepo layout
 
-pnpm workspaces + Turborepo. Each app/package has its own `package.json`, `tsconfig.json` (extending a shared base), and `vitest.config.ts`.
+npm workspaces + Turborepo. Each app/package has its own `package.json`, `tsconfig.json` (extending a shared base), and `vitest.config.ts`.
 
 ```
 code-debt-radar/
@@ -42,7 +42,6 @@ code-debt-radar/
 ├── .env.example                  # placeholders only — no real values
 ├── .nvmrc  .npmrc  .gitignore  .editorconfig
 ├── package.json                  # root scripts only (turbo run …)
-├── pnpm-workspace.yaml
 ├── turbo.json
 └── README.md
 ```
@@ -214,11 +213,11 @@ Next.js app extends `nextjs.json` (`moduleResolution: "Bundler"`, `jsx: "preserv
 
 | Root script | Does |
 |---|---|
-| `pnpm dev` | turbo: web + worker in watch mode (requires `pnpm infra:up`) |
-| `pnpm infra:up` / `infra:down` | Docker Compose: Postgres, MinIO, Mailpit |
-| `pnpm db:migrate` / `db:seed` / `db:studio` | Prisma via `packages/db` |
-| `pnpm lint` / `typecheck` / `test` / `test:e2e` / `build` | turbo pipelines, cached |
-| `pnpm scan <path>` | Run `scanner-cli` locally against a directory (dev tool) |
+| `npm run dev` | turbo: web + worker in watch mode (requires `npm run infra:up`) |
+| `npm run infra:up` / `infra:down` | Docker Compose: Postgres, MinIO, Mailpit |
+| `npm run db:migrate` / `db:seed` / `db:studio` | Prisma via `packages/db` |
+| `npm run lint` / `typecheck` / `test` / `test:e2e` / `build` | turbo pipelines, cached |
+| `npm run scan <path>` | Run `scanner-cli` locally against a directory (dev tool) |
 
 Pre-commit (lefthook or husky + lint-staged): prettier, eslint on staged files, gitleaks.
 

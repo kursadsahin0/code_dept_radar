@@ -11,7 +11,7 @@ export default function globalSetup() {
   if (!url) throw new Error('TEST_DATABASE_URL is required.');
   const root = fileURLToPath(new URL('..', import.meta.url));
   execFileSync(process.execPath, ['scripts/build-sandbox.mjs'], { cwd: root, stdio: 'pipe' });
-  execFileSync('corepack', ['pnpm', 'exec', 'prisma', 'migrate', 'deploy'], {
+  execFileSync('npx', ['prisma', 'migrate', 'deploy'], {
     cwd: fileURLToPath(new URL('../../../packages/db', import.meta.url)),
     env: { ...process.env, DATABASE_URL: url },
     stdio: 'pipe',

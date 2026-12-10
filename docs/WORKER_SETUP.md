@@ -18,18 +18,18 @@ The worker needs no inbound port.
 
 Repository files are read and parsed in a separate process, `apps/web/dist/sandbox/analysis-child.mjs`, with an empty environment, read access to its one archive and no write or process permissions. The design and its limits: [SECURITY_PLAN.md § 5](SECURITY_PLAN.md#5-analysis-sandbox).
 
-- The bundle is built by `corepack pnpm --filter @cdr/web build:sandbox`.
-- Production: build the image with `cd apps/web && corepack pnpm sandbox:image`, set `SANDBOX_MODE=container` and `SANDBOX_IMAGE` (default `cdr-analysis-sandbox:latest`), and run the worker on a host with the Docker CLI and access to the daemon. The worker then starts each analysis in a container with no network. `worker`, `build` and the test suite build it first; the worker refuses to start if it is missing.
+- The bundle is built by `npm --workspace @cdr/web run build:sandbox`.
+- Production: build the image with `cd apps/web && npm run sandbox:image`, set `SANDBOX_MODE=container` and `SANDBOX_IMAGE` (default `cdr-analysis-sandbox:latest`), and run the worker on a host with the Docker CLI and access to the daemon. The worker then starts each analysis in a container with no network. `worker`, `build` and the test suite build it first; the worker refuses to start if it is missing.
 - The process cannot restrict its own network access. Do not run the worker on a host with access to secrets you would not give a parser.
 
 ## 2. Running it
 
 ```bash
-corepack pnpm --filter @cdr/db migrate:deploy   # once, and after every update
-corepack pnpm worker                             # from the repository root
+npm --workspace @cdr/db run migrate:deploy   # once, and after every update
+npm run worker                             # from the repository root
 ```
 
-Start the web application in another terminal (`corepack pnpm --filter @cdr/web dev --port 3100`). The worker logs one line per event:
+Start the web application in another terminal (`npm --workspace @cdr/web run dev --port 3100`). The worker logs one line per event:
 
 ```text
 [worker] 2026-12-08T09:00:00.000Z worker host:4242:1a2b3c4d started (concurrency 2, timeout 900s)

@@ -18,9 +18,9 @@
     "sandbox:image": "node scripts/build-sandbox.mjs && docker build -f ../../docker/scanner.Dockerfile -t cdr-analysis-sandbox ."
   },
   "dependencies": {
-    "@cdr/analysis-engine": "workspace:*",
-    "@cdr/db": "workspace:*",
-    "@cdr/shared": "workspace:*",
+    "@cdr/analysis-engine": "*",
+    "@cdr/db": "*",
+    "@cdr/shared": "*",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
@@ -43,7 +43,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cdr/tsconfig": "workspace:*",
+    "@cdr/tsconfig": "*",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "24.19.4",

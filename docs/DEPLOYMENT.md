@@ -28,7 +28,7 @@ Read this before the first production deploy. The app assumes Google sign-in thr
 
 ## 5. Database and migrations
 
-- Run `pnpm --filter @cdr/db migrate:deploy` before starting the new version. The migration `20261209152557_drop_legacy_auth_tables` removes the old Better Auth tables and columns; it is not reversible without a backup.
+- Run `npm --workspace @cdr/db run migrate:deploy` before starting the new version. The migration `20261209152557_drop_legacy_auth_tables` removes the old Better Auth tables and columns; it is not reversible without a backup.
 - Migration `20261210120000_rls_tenant_isolation` turns on row-level security for every organization-owned table. Run it as the table owner.
 - The application must connect as a non-owner role. Run `packages/db/sql/app-role.sql` as the table owner after migrating, then set a login secret for `cdr_app` (`ALTER ROLE cdr_app LOGIN PASSWORD '<generated secret>';`) and put that role's URL in `DATABASE_URL`. A superuser, a `BYPASSRLS` role or the table owner skips the policies entirely, so `DATABASE_URL` must never use the owner's credentials.
 - Keep the owner URL for migrations only (`DATABASE_URL` for `prisma migrate deploy`).

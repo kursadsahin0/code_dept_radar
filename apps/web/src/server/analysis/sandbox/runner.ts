@@ -51,7 +51,7 @@ export function sandboxArguments(entry: string, reads: readonly string[], heapMb
 
 /** Fails loudly at worker start when the sandbox bundle was never built. Not needed for the container mode. */
 export function assertSandboxBuilt(entry = SANDBOX_ENTRY): void {
-  if (!existsSync(entry)) throw new Error(`Analysis sandbox is not built (${entry}). Run: pnpm --filter @cdr/web build:sandbox`);
+  if (!existsSync(entry)) throw new Error(`Analysis sandbox is not built (${entry}). Run: npm --workspace @cdr/web run build:sandbox`);
 }
 
 export type SandboxMode = 'ipc' | 'stdio' | 'container';

@@ -8,20 +8,20 @@ SaaS platform that helps developers and engineering teams identify, measure, tra
 
 ## Getting started
 
-Requires Node.js 24 and Docker (for the local services), plus pnpm via Corepack.
+Requires Node.js 24 (npm comes with it) and Docker (for the local services).
 
 ```bash
-corepack pnpm install                           # also installs the git hooks (lefthook)
+npm install                           # also installs the git hooks (lefthook)
 cp .env.example .env                            # fill in the Firebase values; the local-service values are in the comments
-corepack pnpm services:up                       # PostgreSQL 16 (dev + test databases), MinIO, Mailpit
-corepack pnpm db:migrate                        # apply migrations to DATABASE_URL
-corepack pnpm --filter @cdr/web dev --port 3100 # http://localhost:3100
-corepack pnpm worker                            # in a second terminal: runs queued analyses
+npm run services:up                       # PostgreSQL 16 (dev + test databases), MinIO, Mailpit
+npm run db:migrate                        # apply migrations to DATABASE_URL
+npm --workspace @cdr/web run dev --port 3100 # http://localhost:3100
+npm run worker                            # in a second terminal: runs queued analyses
 ```
 
 ### Local services
 
-`docker-compose.yml` starts everything the app needs locally. `corepack pnpm services:down` stops them and keeps the data; `docker compose down -v` also deletes it.
+`docker-compose.yml` starts everything the app needs locally. `npm run services:down` stops them and keeps the data; `docker compose down -v` also deletes it.
 
 | Service | Address | Used for |
 |---|---|---|
@@ -40,21 +40,21 @@ The same checks run locally and in [GitHub Actions](.github/workflows/ci.yml) on
 | Hook or job | Runs |
 |---|---|
 | pre-commit (lefthook) | gitleaks on the staged changes (needs `brew install gitleaks` locally; CI scans anyway) |
-| pre-push (lefthook) | `pnpm typecheck` |
+| pre-push (lefthook) | `npm run typecheck` |
 | CI: quality | typecheck, lint, design-token check, tests (against a PostgreSQL service), production build |
 | CI: secrets | gitleaks over the full git history |
-| CI: dependencies | `pnpm audit --prod --audit-level high` |
+| CI: dependencies | `npm audit --omit=dev --audit-level high` |
 
 Run the checks by hand:
 
 ```bash
-corepack pnpm typecheck
-corepack pnpm --filter @cdr/web lint
-corepack pnpm check:tokens
-corepack pnpm --filter @cdr/web test            # integration tests against TEST_DATABASE_URL
-corepack pnpm --filter @cdr/web build
-corepack pnpm db:status
-corepack pnpm audit --prod --audit-level high
+npm run typecheck
+npm --workspace @cdr/web run lint
+npm run check:tokens
+npm --workspace @cdr/web run test            # integration tests against TEST_DATABASE_URL
+npm --workspace @cdr/web run build
+npm run db:status
+corepack npm audit --omit=dev --audit-level high
 ```
 
 ### Authentication and email

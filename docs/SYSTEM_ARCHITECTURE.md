@@ -53,7 +53,7 @@ Code Debt Radar is a **modular monolith web application** plus a **separately de
 |---|---|---|
 | Language | TypeScript (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) | Shared across all apps/packages |
 | Runtime | Node.js 24 LTS | Pinned via `.nvmrc` + `engines` |
-| Monorepo | pnpm workspaces + Turborepo | Task caching, dependency graph, enforced boundaries |
+| Monorepo | npm workspaces + Turborepo | Task caching, dependency graph, enforced boundaries |
 | Web framework | Next.js (App Router, current stable major, pinned at scaffold) | RSC for reads, Server Actions for UI mutations, Route Handlers for REST/webhooks |
 | UI | React, Tailwind CSS v4, shadcn/ui (Radix), Framer Motion, Recharts, lucide-react | shadcn components vendored into `apps/web/src/components/ui` |
 | Validation | Zod (v4) | Every boundary: env, forms, API, webhooks, job payloads, sandbox output, repo config file |
@@ -242,7 +242,7 @@ Detailed per-package expectations live in [DEVELOPMENT_ROADMAP §Quality gates](
 | Integration | Vitest + Testcontainers PostgreSQL | Services against real Postgres, migrations, job enqueue/consume, ingest pipeline, **tenant-isolation suite** |
 | Contract | Zod schemas shared by sandbox and orchestrator | Sandbox output schema versioned; orchestrator rejects unknown versions |
 | E2E | Playwright | Critical flows: sign-up → create org → upload archive → see results; invite member; role restrictions; billing upgrade (Stripe test mode) |
-| Security | CI: `pnpm audit`/OSV scan, secret scanning (gitleaks), sandbox escape regression tests (symlinks, path traversal, zip bombs, fork bombs) | |
+| Security | CI: `npm audit`/OSV scan, secret scanning (gitleaks), sandbox escape regression tests (symlinks, path traversal, zip bombs, fork bombs) | |
 | Performance | Benchmark harness over pinned open-source repos | Tracks analysis time and memory per adapter version; regressions > 20% fail the benchmark job |
 
 Coverage targets: `analysis-core`, `scoring`, adapters ≥ 90% lines; services ≥ 80%; UI components tested where they contain logic.

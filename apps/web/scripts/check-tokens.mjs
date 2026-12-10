@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Design token checks (run: `pnpm check:tokens`).
+ * Design token checks (run: `npm run check:tokens`).
  *
  * 1. Every color token is defined exactly once per theme block (no duplicates).
  * 2. Every color token defined in dark is also defined in light, and vice versa.

@@ -1,22 +1,29 @@
 {
   "name": "code-debt-radar",
   "private": true,
-  "packageManager": "pnpm@12.14.0",
+  "packageManager": "npm@11.19.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "engines": {
     "node": ">=24"
+  },
+  "overrides": {
+    "@grpc/grpc-js": ">=1.13.6"
   },
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "check:tokens": "pnpm --filter @cdr/web check:tokens",
+    "check:tokens": "npm --workspace @cdr/web run check:tokens",
     "test": "turbo run test",
-    "db:generate": "pnpm --filter @cdr/db generate",
-    "db:migrate": "pnpm --filter @cdr/db migrate:deploy",
-    "db:migrate:dev": "pnpm --filter @cdr/db migrate:dev",
-    "db:status": "pnpm --filter @cdr/db migrate:status",
-    "worker": "pnpm --filter @cdr/web worker",
+    "db:generate": "npm --workspace @cdr/db run generate",
+    "db:migrate": "npm --workspace @cdr/db run migrate:deploy",
+    "db:migrate:dev": "npm --workspace @cdr/db run migrate:dev",
+    "db:status": "npm --workspace @cdr/db run migrate:status",
+    "worker": "npm --workspace @cdr/web run worker",
     "services:up": "docker compose up -d --wait",
     "services:down": "docker compose down",
     "prepare": "lefthook install"
@@ -24,5 +31,13 @@
   "devDependencies": {
     "lefthook": "^2.3.2",
     "turbo": "^2.11.14"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "prisma@7.10.1": true,
+    "lefthook@2.3.2": true,
+    "esbuild": false,
+    "@firebase/util": false,
+    "protobufjs": false
   }
 }

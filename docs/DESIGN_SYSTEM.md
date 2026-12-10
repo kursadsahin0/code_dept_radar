@@ -167,7 +167,7 @@ Every interactive component implements the same state model (details per compone
 
 ## 9. Accessibility baseline
 
-- WCAG 2.2 AA. Text contrast ≥ 4.5:1 (verified by `pnpm check:tokens`), UI graphics ≥ 3:1 or paired with text.
+- WCAG 2.2 AA. Text contrast ≥ 4.5:1 (verified by `npm run check:tokens`), UI graphics ≥ 3:1 or paired with text.
 - All Radix-based overlays trap focus, close on `Esc`, restore focus to the trigger, and are labeled by their titles.
 - Tables use `<th scope>`, `aria-sort` on sortable headers, and a labeled scroll region when they overflow.
 - Live regions: copy confirmations, pagination ranges and analysis progress use `aria-live="polite"`.

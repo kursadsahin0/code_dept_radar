@@ -10,7 +10,7 @@ export default defineConfig({
   use: { baseURL, locale: 'tr-TR', trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'corepack pnpm exec next dev --port 3100',
+    command: 'npx next dev --port 3100',
     url: baseURL,
     reuseExistingServer: true,
     timeout: 120_000,

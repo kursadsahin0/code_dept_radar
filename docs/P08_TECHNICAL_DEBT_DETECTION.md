@@ -109,7 +109,7 @@ State-changing requests must carry an `Origin` equal to the application's own or
 
 ## Tests
 
-`apps/web/tests/` — run with `pnpm test`. The suite has 265 tests in 15 files; 62 are new in this phase (38 engine, 19 pipeline and lifecycle, 5 API), and two P07 tests were updated because analyses now produce debt results.
+`apps/web/tests/` — run with `npm run test`. The suite has 265 tests in 15 files; 62 are new in this phase (38 engine, 19 pipeline and lifecycle, 5 API), and two P07 tests were updated because analyses now produce debt results.
 
 | File | Covers |
 |---|---|

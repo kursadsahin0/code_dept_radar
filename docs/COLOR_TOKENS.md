@@ -13,7 +13,7 @@
 3. **Tailwind's default palette is removed** (`--color-*: initial`). `bg-blue-500` does not compile, which makes accidental raw colors impossible.
 4. **Enforcement:**
    - ESLint `no-restricted-syntax` rejects hex literals in TS/TSX.
-   - `pnpm check:tokens` ([`scripts/check-tokens.mjs`](../apps/web/scripts/check-tokens.mjs)) verifies: no duplicate tokens, dark/light parity, WCAG contrast for every text/background pair, and no hex or palette classes anywhere in `src/` outside the token file.
+   - `npm run check:tokens` ([`scripts/check-tokens.mjs`](../apps/web/scripts/check-tokens.mjs)) verifies: no duplicate tokens, dark/light parity, WCAG contrast for every text/background pair, and no hex or palette classes anywhere in `src/` outside the token file.
 5. **Adding a token** requires a dark value, a light value, a contrast pair in `check-tokens.mjs` if it is used for text, and a row in this document.
 
 ## 2. Theming model
@@ -110,7 +110,7 @@ Validated with a colorblind-separation checker against both chart surfaces. Resu
 
 Rules: hues are assigned to **entities in a fixed order, never by rank** (TypeScript is always slot 1, wherever it appears). A ninth series folds into `other`. Magnitude charts (e.g. `DebtBreakdown`) use the single `accent` hue, not categorical colors. Status colors are not reused as series colors.
 
-## 7. Contrast results (`pnpm check:tokens`, 2026-12-07)
+## 7. Contrast results (`npm run check:tokens`, 2026-12-07)
 
 All checks pass in both themes. Minimum requirements: 4.5:1 for text, 3:1 for large/bold text and UI graphics.
 
@@ -126,6 +126,6 @@ All checks pass in both themes. Minimum requirements: 4.5:1 for text, 3:1 for la
 | `warning-text` on `warning-subtle` | 7.69 | 5.59 |
 | `danger-text` on `danger-subtle` | 5.76 | 5.38 |
 
-The full list (≈ 50 pairs per theme) is printed by `pnpm check:tokens`.
+The full list (≈ 50 pairs per theme) is printed by `npm run check:tokens`.
 
 **Documented exceptions (light theme graphics only):** `severity-medium`, `rating-b` and `rating-c` are 2.4–2.7:1 against white as *marks*. They never appear without their text label or letter, which carries the meaning (WCAG 1.4.11 is satisfied by the label). Rating tiles themselves pass because the letter is drawn in dark ink on the fill.

@@ -94,7 +94,7 @@ export default async function AnalysisDetailPage({
         </FormAlert>
       ) : waiting && now.getTime() - analysis.queuedAt.getTime() > WORKER_HINT_AFTER_MS ? (
         <FormAlert tone="warning" title={t('No worker has picked up this analysis yet')}>
-          {t('Analyses run in a separate worker process. If it stays queued, make sure the worker is running on this deployment (pnpm worker).')}
+          {t('Analyses run in a separate worker process. If it stays queued, make sure the worker is running on this deployment (npm run worker).')}
         </FormAlert>
       ) : null}
 

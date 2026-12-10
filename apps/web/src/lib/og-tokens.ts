@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 /**
@@ -20,6 +21,9 @@ export async function readDarkTokens<const K extends string>(names: readonly K[]
 }
 
 export async function readGeistFont(weight: 'Regular' | 'SemiBold'): Promise<ArrayBuffer> {
-  const file = await readFile(path.join(process.cwd(), `node_modules/geist/dist/fonts/geist-sans/Geist-${weight}.ttf`));
+  // Resolved from the package, not from node_modules under the working directory: npm hoists
+  // dependencies to the repository root, pnpm kept them in apps/web/node_modules.
+  const fonts = path.join(path.dirname(createRequire(path.join(process.cwd(), 'package.json')).resolve('geist/font/sans')), 'fonts');
+  const file = await readFile(path.join(fonts, 'geist-sans', `Geist-${weight}.ttf`));
   return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
 }

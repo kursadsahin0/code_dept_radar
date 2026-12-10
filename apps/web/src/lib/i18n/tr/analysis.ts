@@ -79,8 +79,8 @@ export const analysis: Record<string, string> = {
   "Attempt {attempt} of {max} hit a temporary problem reaching GitHub. The next attempt starts {when}.":
     "{attempt}/{max} numaralı deneme GitHub'a ulaşırken geçici bir sorunla karşılaştı. Sonraki deneme {when} başlar.",
   "No worker has picked up this analysis yet": "Bu analizi henüz hiçbir worker almadı",
-  "Analyses run in a separate worker process. If it stays queued, make sure the worker is running on this deployment (pnpm worker).":
-    "Analizler ayrı bir worker sürecinde çalışır. Sırada kalmaya devam ederse bu kurulumda worker'ın çalıştığından emin olun (pnpm worker).",
+  "Analyses run in a separate worker process. If it stays queued, make sure the worker is running on this deployment (npm run worker).":
+    "Analizler ayrı bir worker sürecinde çalışır. Sırada kalmaya devam ederse bu kurulumda worker'ın çalıştığından emin olun (npm run worker).",
   "Progress": "İlerleme",
   "Commit": "Commit",
   "Started by": "Başlatan",
