@@ -15,7 +15,7 @@ import { analysisConfig } from '@/server/analysis/config';
 import { clearAnalysisResults } from '@/server/analysis/persistence';
 import { processNextJob } from '@/server/analysis/worker';
 import type { TenantContext } from '@/server/authz/context';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { setGitHubSourceForTests } from '@/server/github/source';
 import { FakeGitHubSource, repositoryArchive, type ArchiveEntry } from './analysis-fixtures';
 import { addMember, signUp } from './helpers';

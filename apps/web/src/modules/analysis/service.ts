@@ -13,6 +13,7 @@ import { assertCan, type TenantContext } from '@/server/authz/context';
 import { db } from '@/server/db';
 import { AppError, conflict, notFound } from '@/server/errors';
 import type { FileFilter } from './schemas';
+import { tenantService } from '@/server/tenant-scope';
 
 /*
  * Analyses of an organization: start, cancel, retry and read. Every query is scoped by
@@ -33,7 +34,8 @@ type StartOptions = { branch?: string | null | undefined; retryOfId?: string };
  * Records a new analysis of a project and queues its job. One project has at most one analysis in
  * progress: a second start is refused while the first is queued or running.
  */
-export async function startAnalysis(ctx: TenantContext, projectId: string, options: StartOptions = {}) {
+export const startAnalysis = tenantService(
+async function startAnalysis(ctx: TenantContext, projectId: string, options: StartOptions = {}) {
   assertCan(ctx, 'analysis:run');
   const project = await db.project.findFirst({
     where: { id: projectId, organizationId: ctx.organizationId },
@@ -82,6 +84,7 @@ export async function startAnalysis(ctx: TenantContext, projectId: string, optio
     return analysis;
   });
 }
+);
 
 async function requireAnalysis(ctx: TenantContext, analysisId: string) {
   const analysis = await db.analysis.findFirst({
@@ -96,7 +99,8 @@ async function requireAnalysis(ctx: TenantContext, analysisId: string) {
  * Cancels an analysis. One that is still queued (or whose worker has died) is cancelled at once;
  * a running one is flagged and its worker stops at the next checkpoint.
  */
-export async function cancelAnalysis(ctx: TenantContext, analysisId: string): Promise<{ projectId: string; state: 'CANCELLED' | 'CANCELLING' }> {
+export const cancelAnalysis = tenantService(
+async function cancelAnalysis(ctx: TenantContext, analysisId: string): Promise<{ projectId: string; state: 'CANCELLED' | 'CANCELLING' }> {
   assertCan(ctx, 'analysis:run');
   const analysis = await requireAnalysis(ctx, analysisId);
   if (!isActiveStatus(analysis.status)) throw conflict('This analysis has already finished.');
@@ -118,17 +122,21 @@ export async function cancelAnalysis(ctx: TenantContext, analysisId: string): Pr
   });
   return { projectId: analysis.projectId, state };
 }
+);
 
 /** Starts a new analysis with the settings of one that failed, timed out or was cancelled. */
-export async function retryAnalysis(ctx: TenantContext, analysisId: string) {
+export const retryAnalysis = tenantService(
+async function retryAnalysis(ctx: TenantContext, analysisId: string) {
   assertCan(ctx, 'analysis:run');
   const analysis = await requireAnalysis(ctx, analysisId);
   if (!isRetryableStatus(analysis.status)) throw conflict('Only failed, timed out or cancelled analyses can be retried.');
   return startAnalysis(ctx, analysis.projectId, { branch: analysis.branch, retryOfId: analysis.id });
 }
+);
 
 /** One analysis with its summary — the detail view and the status endpoint read this. */
-export async function getAnalysis(ctx: TenantContext, analysisId: string) {
+export const getAnalysis = tenantService(
+async function getAnalysis(ctx: TenantContext, analysisId: string) {
   assertCan(ctx, 'project:read');
   const analysis = await db.analysis.findFirst({
     where: { id: analysisId, organizationId: ctx.organizationId },
@@ -162,11 +170,13 @@ export async function getAnalysis(ctx: TenantContext, analysisId: string) {
   if (!analysis) throw notFound('Analysis not found.');
   return analysis;
 }
+);
 
 export type AnalysisDetail = Awaited<ReturnType<typeof getAnalysis>>;
 
 /** Live progress of an analysis, straight from what the worker has recorded. */
-export async function getAnalysisProgress(ctx: TenantContext, analysisId: string) {
+export const getAnalysisProgress = tenantService(
+async function getAnalysisProgress(ctx: TenantContext, analysisId: string) {
   const a = await getAnalysis(ctx, analysisId);
   return {
     id: a.id,
@@ -189,11 +199,13 @@ export async function getAnalysisProgress(ctx: TenantContext, analysisId: string
     error: a.errorCode ? { code: a.errorCode, message: a.errorMessage } : null,
   };
 }
+);
 
 const FILTER_STATUS = { parsed: 'PARSED', skipped: 'SKIPPED', failed: 'FAILED' } as const;
 
 /** Files of an analysis, a page at a time. The analysis is checked against the organization first. */
-export async function listAnalysisFiles(ctx: TenantContext, analysisId: string, options: { page?: number; filter?: FileFilter; query?: string | undefined } = {}) {
+export const listAnalysisFiles = tenantService(
+async function listAnalysisFiles(ctx: TenantContext, analysisId: string, options: { page?: number; filter?: FileFilter; query?: string | undefined } = {}) {
   assertCan(ctx, 'project:read');
   await requireAnalysis(ctx, analysisId);
   const filter = options.filter ?? 'all';
@@ -233,6 +245,7 @@ export async function listAnalysisFiles(ctx: TenantContext, analysisId: string, 
   });
   return { files, total, page, pageCount };
 }
+);
 
 export type AnalysisActivity = {
   /** Analyses of active projects, in any status. */
@@ -248,7 +261,8 @@ export type AnalysisActivity = {
 };
 
 /** Analysis figures for the dashboard, from recorded analyses only. */
-export async function getAnalysisActivity(ctx: TenantContext): Promise<AnalysisActivity> {
+export const getAnalysisActivity = tenantService(
+async function getAnalysisActivity(ctx: TenantContext): Promise<AnalysisActivity> {
   assertCan(ctx, 'project:read');
   const scope = { organizationId: ctx.organizationId, project: { archivedAt: null } };
   const [groups, latest, current] = await Promise.all([
@@ -279,5 +293,6 @@ export async function getAnalysisActivity(ctx: TenantContext): Promise<AnalysisA
     analyzedProjects: current[0]?.projects ?? 0,
   };
 }
+);
 
 export { TERMINAL_RUN_STATUSES };

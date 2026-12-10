@@ -8,6 +8,7 @@ import { db } from '../db';
 import { reportConfig, type ReportConfig } from './config';
 import { buildReportFile } from './exports';
 import { reportStorage, storageKeyFor, type ReportStorage } from './storage';
+import { systemService, asSystem, asTenant } from '../tenant-scope';
 
 /*
  * The report job system (docs/P11_REPORTS_EXPORT.md, "Jobs"). A report row is its own job, queued
@@ -24,7 +25,8 @@ type Claimed = { id: string; organizationId: string; projectId: string; createdB
 const RELEASE = { lockedAt: null, lockedBy: null } as const;
 
 /** Claims the oldest runnable report (or the given one), or returns null. */
-export async function claimReport(runnerId: string, reportId?: string): Promise<Claimed | null> {
+export const claimReport = systemService(
+async function claimReport(runnerId: string, reportId?: string): Promise<Claimed | null> {
   const only = reportId ? Prisma.sql`AND id = ${reportId}` : Prisma.empty;
   const rows = await db.$queryRaw<Claimed[]>(Prisma.sql`
     UPDATE reports SET status = 'GENERATING', attempts = attempts + 1, locked_at = now(), locked_by = ${runnerId}, started_at = now(),
@@ -40,6 +42,7 @@ export async function claimReport(runnerId: string, reportId?: string): Promise<
       created_at AS "createdAt", attempts, max_attempts AS "maxAttempts"`);
   return rows[0] ?? null;
 }
+);
 
 const held = (report: Claimed, runnerId: string) => ({ id: report.id, status: 'GENERATING' as const, lockedBy: runnerId });
 
@@ -59,7 +62,11 @@ class TimeoutError extends Error {}
 export type ReportOutcome = 'COMPLETED' | 'FAILED' | 'RETRY' | 'LOST';
 
 /** Generates one claimed report. Never throws: every failure ends in a stored state. */
-export async function runReport(report: Claimed, runnerId: string, config: ReportConfig = reportConfig(), storage: ReportStorage | null = reportStorage()): Promise<ReportOutcome> {
+export function runReport(report: Claimed, runnerId: string, config: ReportConfig = reportConfig(), storage: ReportStorage | null = reportStorage()): Promise<ReportOutcome> {
+  return asTenant(report.organizationId, () => runReportIn(report, runnerId, config, storage));
+}
+
+async function runReportIn(report: Claimed, runnerId: string, config: ReportConfig, storage: ReportStorage | null): Promise<ReportOutcome> {
   const beat = setInterval(() => void heartbeat(report, runnerId).catch(() => undefined), config.heartbeatMs);
   let timer: NodeJS.Timeout | undefined;
   let key: string | null = null;
@@ -132,14 +139,16 @@ export async function runReport(report: Claimed, runnerId: string, config: Repor
 export async function processNextReport(runnerId: string, options: { reportId?: string; config?: ReportConfig; storage?: ReportStorage | null } = {}): Promise<{ reportId: string; outcome: ReportOutcome } | null> {
   const report = await claimReport(runnerId, options.reportId);
   if (!report) return null;
-  return { reportId: report.id, outcome: await runReport(report, runnerId, options.config, options.storage === undefined ? reportStorage() : options.storage) };
+  const outcome = await runReport(report, runnerId, options.config, options.storage === undefined ? reportStorage() : options.storage);
+  return { reportId: report.id, outcome };
 }
 
 /**
  * Reports whose runner died (no heartbeat for `staleMs`) go back to the queue, or fail when they
  * have no attempts left. Safe to call from every runner at any time.
  */
-export async function recoverStaleReports(staleMs: number): Promise<{ requeued: number; failed: number }> {
+export const recoverStaleReports = systemService(
+async function recoverStaleReports(staleMs: number): Promise<{ requeued: number; failed: number }> {
   const requeued = await db.$executeRaw(Prisma.sql`
     UPDATE reports SET status = 'PENDING', locked_at = NULL, locked_by = NULL, run_after = now(), progress = 0, stage = NULL,
       error_code = 'RUNNER_LOST', error_message = ${REPORT_ERROR_MESSAGE.RUNNER_LOST}, updated_at = now()
@@ -150,9 +159,19 @@ export async function recoverStaleReports(staleMs: number): Promise<{ requeued: 
     WHERE status = 'GENERATING' AND locked_at < now() - make_interval(secs => ${staleMs / 1000}) AND attempts >= max_attempts`);
   return { requeued, failed };
 }
+);
 
-/** Removes the files of reports past their retention and marks them EXPIRED. */
-export async function expireReports(storage: ReportStorage | null = reportStorage(), where: Prisma.ReportWhereInput = {}): Promise<number> {
+/**
+ * Removes the files of reports past their retention and marks them EXPIRED. Scoped to one
+ * organization when `where` names it; otherwise (the worker's sweep) it covers every organization.
+ */
+export function expireReports(storage: ReportStorage | null = reportStorage(), where: Prisma.ReportWhereInput = {}): Promise<number> {
+  return where.organizationId && typeof where.organizationId === 'string'
+    ? asTenant(where.organizationId, () => expireReportsIn(storage, where))
+    : asSystem(() => expireReportsIn(storage, where));
+}
+
+async function expireReportsIn(storage: ReportStorage | null, where: Prisma.ReportWhereInput): Promise<number> {
   const due = await db.report.findMany({ where: { ...where, status: 'COMPLETED', expiresAt: { lte: new Date() } }, select: { id: true, storageKey: true }, take: 200 });
   let expired = 0;
   for (const report of due) {

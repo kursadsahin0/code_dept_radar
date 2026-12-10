@@ -5,12 +5,14 @@ import { Prisma } from '@cdr/db';
 import { assertCan, type TenantContext } from '@/server/authz/context';
 import { db } from '@/server/db';
 import { conflict, forbidden, invalid, isUniqueViolation, notFound, unavailable } from '@/server/errors';
+import { enforceRateLimit, LIMITS } from '@/server/rate-limit';
 import { reportConfig, storageStatus } from '@/server/reports/config';
 import { expireReports } from '@/server/reports/runner';
 import { reportStorage } from '@/server/reports/storage';
 import { ReportError, resolveSources } from './data';
 import type { ReportSummary } from './document';
 import { ACTIVE_REPORT_STATUSES, createReportSchema, listReportsSchema, REPORT_ERROR_MESSAGE, REPORT_SPEC, REPORTS_PAGE_SIZE, type CsvDataset, type ReportParameters } from './schemas';
+import { tenantService } from '@/server/tenant-scope';
 
 /*
  * Reports of a project (docs/P11_REPORTS_EXPORT.md). Every function authorizes the caller and
@@ -85,7 +87,8 @@ async function requireReport(ctx: TenantContext, reportId: string) {
 }
 
 /** The project's reports, newest first, with counts per status. */
-export async function listReports(ctx: TenantContext, projectId: string, query: unknown) {
+export const listReports = tenantService(
+async function listReports(ctx: TenantContext, projectId: string, query: unknown) {
   const project = await requireProject(ctx, projectId);
   const input = listReportsSchema.parse(query ?? {});
   const now = new Date();
@@ -128,9 +131,11 @@ export async function listReports(ctx: TenantContext, projectId: string, query: 
     storage: storageStatus().ready,
   };
 }
+);
 
 /** One report with its request and the digest of its content. */
-export async function getReport(ctx: TenantContext, reportId: string) {
+export const getReport = tenantService(
+async function getReport(ctx: TenantContext, reportId: string) {
   const report = await requireReport(ctx, reportId);
   const project = await requireProject(ctx, report.projectId);
   const parameters = report.parameters as unknown as ReportParameters;
@@ -150,6 +155,7 @@ export async function getReport(ctx: TenantContext, reportId: string) {
     startedAt: report.startedAt?.toISOString() ?? null,
   };
 }
+);
 export type ReportDetail = Awaited<ReturnType<typeof getReport>>;
 
 function parametersOf(input: ReturnType<typeof createReportSchema.parse>): ReportParameters {
@@ -183,8 +189,10 @@ const SOURCE_MESSAGE: Partial<Record<ReportError['code'], string>> = {
  * Accepts a report request: validates it, pins its sources (the analyses it will read) and queues
  * it. A request with an idempotency key that was already used returns the first report.
  */
-export async function createReport(ctx: TenantContext, projectId: string, body: unknown, now = new Date()) {
+export const createReport = tenantService(
+async function createReport(ctx: TenantContext, projectId: string, body: unknown, now = new Date()) {
   assertCan(ctx, 'report:create');
+  await enforceRateLimit('report-create', ctx.userId, LIMITS.reportCreate.max, LIMITS.reportCreate.windowMs);
   const project = await requireProject(ctx, projectId);
   const input = createReportSchema.parse(body ?? {});
   if (input.idempotencyKey) {
@@ -232,9 +240,11 @@ export async function createReport(ctx: TenantContext, projectId: string, body: 
     throw error;
   }
 }
+);
 
 /** What a request would produce, without creating anything: sources, sections and availability. */
-export async function previewReport(ctx: TenantContext, projectId: string, body: unknown) {
+export const previewReport = tenantService(
+async function previewReport(ctx: TenantContext, projectId: string, body: unknown) {
   assertCan(ctx, 'report:create');
   const project = await requireProject(ctx, projectId);
   const input = createReportSchema.parse(body ?? {});
@@ -258,10 +268,13 @@ export async function previewReport(ctx: TenantContext, projectId: string, body:
     throw error;
   }
 }
+);
 
 /** Queues a failed report again, with a fresh set of attempts. The request is unchanged. */
-export async function retryReport(ctx: TenantContext, reportId: string) {
+export const retryReport = tenantService(
+async function retryReport(ctx: TenantContext, reportId: string) {
   assertCan(ctx, 'report:create');
+  await enforceRateLimit('report-retry', ctx.userId, LIMITS.reportRetry.max, LIMITS.reportRetry.windowMs);
   const report = await requireReport(ctx, reportId);
   if (!storageStatus().ready) throw unavailable('Report storage is not configured on this server. Ask an administrator to set it up.');
   const { count } = await db.report.updateMany({
@@ -271,12 +284,14 @@ export async function retryReport(ctx: TenantContext, reportId: string) {
   if (count !== 1) throw conflict('Only a failed report can be retried.');
   return { id: report.id };
 }
+);
 
 /**
  * Deletes a report and its file. Admins and owners delete any report of the organization; members
  * their own. A report being generated is deleted too: its runner loses the row and removes its file.
  */
-export async function deleteReport(ctx: TenantContext, reportId: string) {
+export const deleteReport = tenantService(
+async function deleteReport(ctx: TenantContext, reportId: string) {
   const report = await requireReport(ctx, reportId);
   if (!canDelete(ctx, report)) throw forbidden('Only admins can delete reports created by others.');
   const storage = reportStorage();
@@ -291,12 +306,14 @@ export async function deleteReport(ctx: TenantContext, reportId: string) {
   await db.report.deleteMany({ where: { id: report.id, organizationId: ctx.organizationId } });
   return { id: report.id };
 }
+);
 
 /**
  * Opens the file of a completed report for streaming to the caller. Checked on every request:
  * membership (through the context), organization, status and expiry.
  */
-export async function openReportFile(ctx: TenantContext, reportId: string) {
+export const openReportFile = tenantService(
+async function openReportFile(ctx: TenantContext, reportId: string) {
   const report = await requireReport(ctx, reportId);
   const now = new Date();
   if (report.status === 'EXPIRED' || (report.status === 'COMPLETED' && report.expiresAt && report.expiresAt <= now)) {
@@ -315,6 +332,7 @@ export async function openReportFile(ctx: TenantContext, reportId: string) {
   if (!stream) throw unavailable('The report file is missing from storage. Generate the report again.');
   return { stream, fileName: report.fileName, format: report.format, size: report.fileSize, checksum: report.checksum };
 }
+);
 
 /** A report whose file was removed after its retention period. */
 export class ReportGone extends Error {
@@ -333,15 +351,18 @@ export async function deleteProjectReportFiles(organizationId: string, projectId
 }
 
 /** Reports of the organization across projects, for the top-level reports page. */
-export async function listOrganizationReports(ctx: TenantContext) {
+export const listOrganizationReports = tenantService(
+async function listOrganizationReports(ctx: TenantContext) {
   const now = new Date();
   const rows = await db.report.findMany({ where: { organizationId: ctx.organizationId }, select: { ...LIST_SELECT, project: { select: { name: true } } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50 });
   const projects = await db.project.findMany({ where: { organizationId: ctx.organizationId, status: 'ACTIVE' }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
   return { reports: rows.map((row) => ({ ...present(ctx, row, now), projectName: row.project.name })), projects };
 }
+);
 
 /** Choices of the new-report form: completed analyses (newest first) and their branches. */
-export async function reportFormOptions(ctx: TenantContext, projectId: string) {
+export const reportFormOptions = tenantService(
+async function reportFormOptions(ctx: TenantContext, projectId: string) {
   const project = await requireProject(ctx, projectId);
   const analyses = await db.analysis.findMany({
     where: { organizationId: ctx.organizationId, projectId: project.id, status: 'COMPLETED', finishedAt: { not: null } },
@@ -360,4 +381,5 @@ export async function reportFormOptions(ctx: TenantContext, projectId: string) {
     canCreate: true,
   };
 }
+);
 export type ReportFormOptions = Awaited<ReturnType<typeof reportFormOptions>>;

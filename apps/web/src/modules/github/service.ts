@@ -10,6 +10,7 @@ import { githubConfig } from '@/server/github/config';
 import { createConnectState } from '@/server/github/state';
 import { GitHubError, type GitHubRepository } from '@/server/github/types';
 import { toAppError } from './errors';
+import { asSystem, tenantService } from '@/server/tenant-scope';
 
 /*
  * GitHub App connections of an organization. Every query is scoped by `ctx.organizationId`.
@@ -31,7 +32,8 @@ function requireConfigured() {
   return config;
 }
 
-export async function getIntegrationOverview(ctx: TenantContext) {
+export const getIntegrationOverview = tenantService(
+async function getIntegrationOverview(ctx: TenantContext) {
   assertCan(ctx, 'integration:read');
   const connections = await db.gitHubConnection.findMany({
     where: { organizationId: ctx.organizationId },
@@ -54,9 +56,11 @@ export async function getIntegrationOverview(ctx: TenantContext) {
     connections: connections.map(({ _count, ...connection }) => ({ ...connection, linkedRepositories: _count.repositories })),
   };
 }
+);
 
 /** Active connections, for the repository picker. */
-export async function listActiveConnections(ctx: TenantContext) {
+export const listActiveConnections = tenantService(
+async function listActiveConnections(ctx: TenantContext) {
   assertCan(ctx, 'integration:read');
   return db.gitHubConnection.findMany({
     where: { organizationId: ctx.organizationId, status: 'ACTIVE' },
@@ -64,21 +68,25 @@ export async function listActiveConnections(ctx: TenantContext) {
     orderBy: { createdAt: 'asc' },
   });
 }
+);
 
 /** Step 1 of connecting: where to send the browser, and the cookie that binds the round trip to this user. */
-export function startGitHubConnect(ctx: TenantContext): { url: string; stateCookie: string } {
+export const startGitHubConnect = tenantService(
+function startGitHubConnect(ctx: TenantContext): { url: string; stateCookie: string } {
   assertCan(ctx, 'integration:manage');
   const config = requireConfigured();
   const { state, cookie } = createConnectState(ctx.userId, ctx.organizationId);
   return { url: `https://github.com/apps/${config.slug}/installations/new?state=${encodeURIComponent(state)}`, stateCookie: cookie };
 }
+);
 
 /**
  * Step 2, after GitHub redirected back with a verified `state`. The OAuth `code` proves that the
  * person in the browser can access the installation: without that check, anyone could attach
  * somebody else's installation by guessing its numeric id. The user token is used once and dropped.
  */
-export async function completeGitHubConnect(ctx: TenantContext, input: { installationId: string; code: string }) {
+export const completeGitHubConnect = tenantService(
+async function completeGitHubConnect(ctx: TenantContext, input: { installationId: string; code: string }) {
   assertCan(ctx, 'integration:manage');
   requireConfigured();
   const api = githubApi();
@@ -92,7 +100,8 @@ export async function completeGitHubConnect(ctx: TenantContext, input: { install
   }
   if (!installation) throw forbidden('Your GitHub account does not have access to that installation.');
 
-  const existing = await db.gitHubConnection.findUnique({ where: { installationId: installation.id }, select: { id: true, organizationId: true } });
+  // Installation ids are global: the check must see another organization's connection to refuse it.
+  const existing = await asSystem(() => db.gitHubConnection.findUnique({ where: { installationId: installation.id }, select: { id: true, organizationId: true } }));
   if (existing && existing.organizationId !== ctx.organizationId) throw conflict('This GitHub installation is already connected to another organization.');
 
   const data = {
@@ -110,6 +119,7 @@ export async function completeGitHubConnect(ctx: TenantContext, input: { install
     select: { id: true, accountLogin: true },
   });
 }
+);
 
 /** A valid installation token: the encrypted cached one, or a fresh one that is then cached encrypted. */
 async function installationToken(connection: ConnectionTokenFields): Promise<string> {
@@ -155,7 +165,8 @@ export type RepositoryListItem = Omit<GitHubRepository, 'archived'> & { archived
  * list, so up to 1,000 repositories are read and filtered here; `truncated` reports when the
  * installation has more than that.
  */
-export async function listGitHubRepositories(ctx: TenantContext, input: { connectionId: string; page?: number | undefined; query?: string | undefined }) {
+export const listGitHubRepositories = tenantService(
+async function listGitHubRepositories(ctx: TenantContext, input: { connectionId: string; page?: number | undefined; query?: string | undefined }) {
   assertCan(ctx, 'integration:read');
   const connection = await requireConnection(ctx, input.connectionId);
   const page = Math.max(1, Math.floor(input.page ?? 1));
@@ -205,20 +216,24 @@ export async function listGitHubRepositories(ctx: TenantContext, input: { connec
     truncated,
   };
 }
+);
 
 /** Reads one repository through the organization's connection — proof that it is accessible. */
-export async function fetchGitHubRepository(ctx: TenantContext, connectionId: string, repositoryId: string): Promise<GitHubRepository> {
+export const fetchGitHubRepository = tenantService(
+async function fetchGitHubRepository(ctx: TenantContext, connectionId: string, repositoryId: string): Promise<GitHubRepository> {
   const connection = await requireConnection(ctx, connectionId);
   const token = await installationToken(connection);
   return githubApi().getRepository(token, repositoryId);
 }
+);
 
 /**
  * Disconnects GitHub: uninstalls the app on GitHub (revoking every token) and removes the
  * connection. Linked repositories stay on their projects, marked as no longer accessible.
  * If GitHub cannot be reached nothing changes here — the connection is not reported as removed.
  */
-export async function disconnectGitHub(ctx: TenantContext, connectionId: string) {
+export const disconnectGitHub = tenantService(
+async function disconnectGitHub(ctx: TenantContext, connectionId: string) {
   assertCan(ctx, 'integration:manage');
   const connection = await requireConnection(ctx, connectionId);
 
@@ -237,6 +252,7 @@ export async function disconnectGitHub(ctx: TenantContext, connectionId: string)
   });
   return { accountLogin: connection.accountLogin };
 }
+);
 
 type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 

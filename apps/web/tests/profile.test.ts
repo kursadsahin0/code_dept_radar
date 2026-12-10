@@ -4,7 +4,7 @@ import { profileSchema } from '@/modules/profile/schemas';
 import { updateProfile } from '@/modules/profile/service';
 import { createProjectSchema, parseRepositoryUrl } from '@/modules/projects/schemas';
 import { inviteMemberSchema } from '@/modules/organizations/schemas';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { findSessionByToken } from '@/server/auth/sessions';
 import { signUp } from './helpers';
 

@@ -97,6 +97,11 @@ export function ContactForm({ initialSubject }: { initialSubject: ContactTopic |
             {t('Message delivery is not connected on this deployment yet, so nothing was transmitted. Your text is still in the form.')}
           </Notice>
         ) : null}
+        {state.status === 'limited' ? (
+          <Notice tone="warning" title={t('Too many messages')}>
+            {t('You sent several messages a short time ago. Your text is still in the form — please try again in a few minutes.')}
+          </Notice>
+        ) : null}
         {state.status === 'failed' ? (
           <Notice tone="danger" title={t('Your message could not be delivered')}>
             {t('Something went wrong on our side and the message was not sent. Your text is still in the form — please try again later.')}

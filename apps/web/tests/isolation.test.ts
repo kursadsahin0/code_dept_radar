@@ -5,7 +5,7 @@ import { getDashboardData } from '@/modules/dashboard/queries';
 import { listNotifications, markAllNotificationsRead } from '@/modules/notifications/service';
 import { changeMemberRole, createInvitation, getOrganization, listMembers, removeMember, revokeInvitation } from '@/modules/organizations/service';
 import { createProject, deleteProject, getProject, listProjects } from '@/modules/projects/service';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { signUp } from './helpers';
 
 const input = (name: string, repositoryUrl?: string) => ({ name, description: undefined, repositoryUrl });

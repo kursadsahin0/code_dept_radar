@@ -4,6 +4,7 @@ import { db } from '@/server/db';
 import { isUniqueViolation } from '@/server/errors';
 import { toRepository } from '@/server/github/client';
 import { markRepositoriesRevoked, repositoryFields } from './service';
+import { systemService } from '../../server/tenant-scope';
 
 type Json = Record<string, unknown>;
 const obj = (value: unknown): Json => (value && typeof value === 'object' ? (value as Json) : {});
@@ -17,7 +18,8 @@ export type WebhookOutcome = 'processed' | 'duplicate' | 'ignored';
  * (no `processedAt`) is retried on redelivery — every handler below is idempotent.
  * The caller must have verified the signature.
  */
-export async function handleGitHubWebhook(input: { deliveryId: string; event: string; payload: unknown }): Promise<WebhookOutcome> {
+export const handleGitHubWebhook = systemService(
+async function handleGitHubWebhook(input: { deliveryId: string; event: string; payload: unknown }): Promise<WebhookOutcome> {
   try {
     await db.webhookDelivery.create({ data: { id: input.deliveryId, provider: 'github', eventType: input.event.slice(0, 64) } });
   } catch (error) {
@@ -30,6 +32,7 @@ export async function handleGitHubWebhook(input: { deliveryId: string; event: st
   await db.webhookDelivery.update({ where: { id: input.deliveryId }, data: { processedAt: new Date() } });
   return handled ? 'processed' : 'ignored';
 }
+);
 
 async function apply(event: string, payload: Json): Promise<boolean> {
   const installationId = id(obj(payload.installation).id);

@@ -3,7 +3,6 @@ export type NavItem = { label: string; href: string };
 export const PRIMARY_NAV: readonly NavItem[] = [
   { label: 'Features', href: '/features' },
   { label: 'How It Works', href: '/how-it-works' },
-  { label: 'Pricing', href: '/pricing' },
   { label: 'About', href: '/about' },
 ];
 
@@ -14,7 +13,6 @@ export const FOOTER_NAV: readonly { title: string; items: readonly NavItem[] }[]
     items: [
       { label: 'Features', href: '/features' },
       { label: 'How it works', href: '/how-it-works' },
-      { label: 'Pricing', href: '/pricing' },
     ],
   },
   {

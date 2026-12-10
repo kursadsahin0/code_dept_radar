@@ -1,3 +1,4 @@
+import { asSystem } from '@/server/tenant-scope';
 import { readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -14,7 +15,7 @@ import { isValidBranchName } from '@/server/analysis/branch';
 import { analysisConfig, type AnalysisConfig } from '@/server/analysis/config';
 import { claimNextJob, finishJob, heartbeatJob, recoverStaleJobs } from '@/server/analysis/queue';
 import { processNextJob } from '@/server/analysis/worker';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { setGitHubSourceForTests } from '@/server/github/source';
 import { GitHubError } from '@/server/github/types';
 import { COMMIT_SHA, FakeGitHubSource, repositoryArchive, tar } from './analysis-fixtures';
@@ -472,7 +473,7 @@ describe('job queue', () => {
     expect(await analysisRow(id)).toMatchObject({ status: 'QUEUED', totalFiles: null, filesAnalyzed: null, job: { status: 'QUEUED', lockedBy: null, lastError: 'Worker stopped sending heartbeats.' } });
     expect(await db.analysisFile.count({ where: { analysisId: id } })).toBe(0);
     // The dead worker comes back: it no longer owns the job and cannot write.
-    expect(await heartbeatJob(job.id, 'dead-worker')).toBe(false);
+    expect(await asSystem(() => heartbeatJob(job.id, 'dead-worker'))).toBe(false);
     expect(await finishJob(db, job, 'dead-worker', 'COMPLETED')).toBe(false);
 
     expect((await processNextJob(WORKER, config()))?.outcome).toBe('COMPLETED');

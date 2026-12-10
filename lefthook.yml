@@ -1,0 +1,18 @@
+# Git hooks (installed by `pnpm install` through the "prepare" script).
+# CI repeats every check, so a skipped local hook never lets a problem reach master.
+
+pre-commit:
+  commands:
+    secrets:
+      # Scans only the staged changes. Install once: brew install gitleaks (or see gitleaks.io).
+      run: |
+        if command -v gitleaks >/dev/null 2>&1; then
+          gitleaks protect --staged --redact --no-banner
+        else
+          echo "gitleaks is not installed: secret scan skipped here (CI still scans). Install with: brew install gitleaks"
+        fi
+
+pre-push:
+  commands:
+    typecheck:
+      run: pnpm typecheck

@@ -11,7 +11,7 @@ import { AppError } from './errors';
 
 /* Shared boundary of JSON route handlers: authentication, request origin, input and error mapping. */
 
-const STATUS: Record<AppError['code'], number> = { UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, INVALID: 400, UNAVAILABLE: 503 };
+const STATUS: Record<AppError['code'], number> = { UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, INVALID: 400, UNAVAILABLE: 503, RATE_LIMITED: 429 };
 const MAX_BODY_BYTES = 16 * 1024;
 
 export const json = (body: unknown, status: number) => NextResponse.json(body, { status, headers: { 'cache-control': 'no-store' } });

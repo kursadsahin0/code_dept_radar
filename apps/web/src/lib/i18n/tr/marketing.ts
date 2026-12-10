@@ -448,6 +448,8 @@ export const marketing: Record<string, string> = {
   "Your message was not sent": "Mesajınız gönderilmedi",
   "Message delivery is not connected on this deployment yet, so nothing was transmitted. Your text is still in the form.": "Bu kurulumda mesaj iletimi henüz bağlı değil; bu yüzden hiçbir şey iletilmedi. Yazdıklarınız hâlâ formda duruyor.",
   "Your message could not be delivered": "Mesajınız iletilemedi",
+  "Too many messages": "Çok fazla mesaj",
+  "You sent several messages a short time ago. Your text is still in the form — please try again in a few minutes.": "Kısa süre önce birkaç mesaj gönderdiniz. Metniniz formda duruyor — lütfen birkaç dakika sonra yeniden deneyin.",
   "Something went wrong on our side and the message was not sent. Your text is still in the form — please try again later.": "Bizim tarafımızda bir sorun oluştu ve mesaj gönderilmedi. Yazdıklarınız hâlâ formda duruyor; lütfen daha sonra tekrar deneyin.",
   "Subject": "Konu",
   "Choose a subject": "Bir konu seçin",

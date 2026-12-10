@@ -11,9 +11,11 @@ if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 const { db } = await import('@/server/db');
 const { serverEnv } = await import('@/server/env');
 const { runWorker } = await import('@/server/analysis/worker');
+const { assertSandboxBuilt } = await import('@/server/analysis/sandbox/runner');
 
 // Fail fast on a broken environment, before taking any job.
 serverEnv();
+assertSandboxBuilt();
 
 const controller = new AbortController();
 let stopping = false;

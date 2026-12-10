@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { verifyFirebaseIdToken } from '@/server/auth/firebase-admin';
 import { GoogleSignInError, signInWithGoogleIdToken } from '@/server/auth/google-sign-in';
 import { deleteSessionByToken, findSessionByToken, hashSessionToken } from '@/server/auth/sessions';

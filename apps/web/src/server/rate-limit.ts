@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { db } from './db';
+import { rateLimited } from './errors';
 
 const CLEANUP_PROBABILITY = 0.05;
 const RETENTION_MS = 24 * 60 * 60 * 1000;
@@ -22,3 +23,20 @@ export async function consumeRateLimit(name: string, key: string, max: number, w
   }
   return row.count <= max;
 }
+
+/** Throws RATE_LIMITED once `max` actions were taken for `name` + `key` in the window. */
+export async function enforceRateLimit(name: string, key: string, max: number, windowMs: number): Promise<void> {
+  if (!(await consumeRateLimit(name, key, max, windowMs))) throw rateLimited();
+}
+
+const HOUR = 60 * 60 * 1000;
+const TEN_MINUTES = 10 * 60 * 1000;
+
+/** Per-user limits for actions that send email, create work for the server or change data in bulk. */
+export const LIMITS = {
+  invitation: { max: 20, windowMs: HOUR },
+  reportCreate: { max: 30, windowMs: HOUR },
+  reportRetry: { max: 30, windowMs: HOUR },
+  issueStatus: { max: 120, windowMs: TEN_MINUTES },
+  ruleChange: { max: 60, windowMs: TEN_MINUTES },
+} as const;

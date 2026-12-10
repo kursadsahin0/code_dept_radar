@@ -9,6 +9,7 @@ import { getProjectAnalytics, type ProjectAnalytics } from '@/modules/analytics/
 import type { TenantContext } from '@/server/authz/context';
 import { db } from '@/server/db';
 import { REPORT_SPEC, usesAnalysis, usesRange, type ReportErrorCode, type ReportParameters, type ReportType } from './schemas';
+import { tenantService } from '@/server/tenant-scope';
 
 /*
  * The data of a report, read from stored analyses (docs/P11_REPORTS_EXPORT.md, "Data"). Nothing
@@ -110,7 +111,8 @@ export type ResolvedSources = { parameters: ReportParameters; sourceAnalysisIds:
  * report asked for "the latest analysis" or "the last 30 days" keeps meaning what it meant then,
  * whenever it is generated or retried.
  */
-export async function resolveSources(ctx: TenantContext, projectId: string, type: ReportType, parameters: ReportParameters, now: Date): Promise<ResolvedSources> {
+export const resolveSources = tenantService(
+async function resolveSources(ctx: TenantContext, projectId: string, type: ReportType, parameters: ReportParameters, now: Date): Promise<ResolvedSources> {
   const scope = { organizationId: ctx.organizationId, projectId };
   const resolved: ReportParameters = { ...parameters };
   const ids: string[] = [];
@@ -160,6 +162,7 @@ export async function resolveSources(ctx: TenantContext, projectId: string, type
   }
   return { parameters: resolved, sourceAnalysisIds: ids, methodologyVersion };
 }
+);
 
 function analyticsInput(parameters: ReportParameters, type: ReportType) {
   const one = REPORT_SPEC[type].filters === 'ONE';

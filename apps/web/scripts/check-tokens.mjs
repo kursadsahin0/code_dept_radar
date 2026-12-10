@@ -145,8 +145,12 @@ const files = [];
 const HEX = /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])/;
 const PALETTE_CLASS =
   /\b(?:bg|text|border|ring|fill|stroke|from|to|via|outline|divide|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black)(?:-\d{2,3})?\b/;
+// Third-party brand marks keep their official colors (Google's sign-in mark), so they are not theme tokens.
+const BRAND_MARK_EXCEPTIONS = new Set([join(SRC, 'components/auth/google-mark.tsx')]);
+
 let offenders = 0;
 for (const file of files) {
+  if (BRAND_MARK_EXCEPTIONS.has(file)) continue;
   readFileSync(file, 'utf8')
     .split('\n')
     .forEach((line, i) => {

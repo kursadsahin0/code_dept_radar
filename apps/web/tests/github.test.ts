@@ -7,7 +7,7 @@ import { handleGitHubWebhook } from '@/modules/github/webhooks';
 import { createProject, getProject, linkRepository, listProjects, syncRepository, unlinkRepository } from '@/modules/projects/service';
 import type { TenantContext } from '@/server/authz/context';
 import { decryptSecret, encryptSecret } from '@/server/crypto';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { parseServerEnv } from '@/server/env';
 import { createAppJwt, createGitHubApi, setGitHubApiForTests } from '@/server/github/client';
 import { githubConfig } from '@/server/github/config';

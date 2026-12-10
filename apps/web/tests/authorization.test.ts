@@ -17,7 +17,7 @@ import {
 import { createProject, deleteProject } from '@/modules/projects/service';
 import { requireMembership } from '@/server/authz/context';
 import { can, grantableRoles } from '@/server/authz/permissions';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { addMember, sentEmails, signUp } from './helpers';
 
 async function team() {

@@ -51,6 +51,11 @@ const schema = z
       .optional()
       .transform((v) => (v === undefined || v === '' ? undefined : v === 'true')),
     RESEND_API_KEY: z.string().optional().transform((v) => v?.trim() || undefined),
+    // Analysis sandbox: 'ipc' for development and tests, 'container' in production (docker/scanner.Dockerfile).
+    SANDBOX_MODE: z.enum(['ipc', 'stdio', 'container']).optional().transform((v) => v ?? 'ipc'),
+    SANDBOX_IMAGE: z.string().optional().transform((v) => v?.trim() || 'cdr-analysis-sandbox:latest'),
+    // SMTP for local catchers such as Mailpit (smtp://user:pass@host:port). Use this or RESEND_API_KEY, not both.
+    SMTP_URL: z.string().optional().transform((v) => v?.trim() || undefined),
     EMAIL_FROM: z.string().optional().transform((v) => v?.trim() || undefined),
     // GitHub App (optional as a group). See docs/GITHUB_INTEGRATION.md.
     GITHUB_APP_ID: optionalText,
@@ -94,8 +99,12 @@ const schema = z
     if (env.NODE_ENV === 'production' && !env.APP_URL.startsWith('https://') && !isLocal) {
       ctx.addIssue({ code: 'custom', path: ['APP_URL'], message: 'APP_URL must use https:// in production' });
     }
-    if (Boolean(env.RESEND_API_KEY) !== Boolean(env.EMAIL_FROM)) {
-      ctx.addIssue({ code: 'custom', path: ['EMAIL_FROM'], message: 'RESEND_API_KEY and EMAIL_FROM must be set together' });
+    const providers = Number(Boolean(env.RESEND_API_KEY)) + Number(Boolean(env.SMTP_URL));
+    if (providers > 1) {
+      ctx.addIssue({ code: 'custom', path: ['SMTP_URL'], message: 'Set either RESEND_API_KEY or SMTP_URL, not both' });
+    }
+    if ((providers > 0) !== Boolean(env.EMAIL_FROM)) {
+      ctx.addIssue({ code: 'custom', path: ['EMAIL_FROM'], message: 'EMAIL_FROM is required with RESEND_API_KEY or SMTP_URL, and only then' });
     }
     if (env.ENCRYPTION_KEY && !decodeEncryptionKey(env.ENCRYPTION_KEY)) {
       ctx.addIssue({ code: 'custom', path: ['ENCRYPTION_KEY'], message: 'ENCRYPTION_KEY must be 32 bytes, base64 or hex encoded (openssl rand -base64 32)' });
@@ -139,7 +148,7 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
     const problems = parsed.error.issues.map((i) => `  - ${i.path.join('.') || 'env'}: ${i.message}`).join('\n');
     throw new Error(`Invalid server environment:\n${problems}\nSee .env.example.`);
   }
-  const emailDeliveryConfigured = Boolean(parsed.data.RESEND_API_KEY && parsed.data.EMAIL_FROM);
+  const emailDeliveryConfigured = Boolean(parsed.data.EMAIL_FROM && (parsed.data.RESEND_API_KEY || parsed.data.SMTP_URL));
   return {
     ...parsed.data,
     emailDeliveryConfigured,

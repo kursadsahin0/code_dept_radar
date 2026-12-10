@@ -45,4 +45,6 @@ export type ContactState =
   /** No delivery endpoint configured — the message was NOT sent. */
   | { status: 'unavailable' }
   /** The endpoint was configured but delivery failed — the message was NOT sent. */
-  | { status: 'failed' };
+  | { status: 'failed' }
+  /** Too many submissions from this client recently — the message was NOT sent. */
+  | { status: 'limited' };

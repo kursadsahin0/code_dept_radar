@@ -21,7 +21,7 @@ const config = [
       '@typescript-eslint/no-explicit-any': 'error',
     },
   },
-  { ignores: ['.next/**', 'next-env.d.ts', 'scripts/**'] },
+  { ignores: ['.next/**', 'dist/**', 'next-env.d.ts', 'scripts/**'] },
 ];
 
 export default config;

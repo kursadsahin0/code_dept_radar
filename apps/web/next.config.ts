@@ -18,23 +18,8 @@ const nextConfig: NextConfig = {
   headers: async () => {
     const production = process.env.NODE_ENV === 'production';
     const https = (process.env.APP_URL ?? '').startsWith('https://');
-    // Content-Security-Policy. Next.js still needs 'unsafe-inline' for its bootstrap scripts (nonces would
-    // remove it; see docs/DEPLOYMENT.md). Google sign-in needs its own script, frame and API origins.
-    const csp = [
-      "default-src 'self'",
-      `script-src 'self' 'unsafe-inline'${production ? '' : " 'unsafe-eval'"} https://apis.google.com https://*.gstatic.com`,
-      "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https:",
-      "font-src 'self' data:",
-      "connect-src 'self' https://*.googleapis.com https://*.google.com https://*.gstatic.com https://*.firebaseapp.com" + (production ? '' : ' ws://localhost:* http://localhost:*'),
-      'frame-src https://*.firebaseapp.com https://*.google.com',
-      "frame-ancestors 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "object-src 'none'",
-    ].join('; ');
+    // Content-Security-Policy is set per request by src/proxy.ts (it needs a nonce).
     const headers = [
-      { key: 'Content-Security-Policy', value: csp },
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       { key: 'X-Frame-Options', value: 'DENY' },
       { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

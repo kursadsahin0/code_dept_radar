@@ -1,3 +1,4 @@
+import { asTenant } from '@/server/tenant-scope';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { startAnalysis } from '@/modules/analysis/service';
@@ -10,7 +11,7 @@ import { createProject, deleteProject } from '@/modules/projects/service';
 import { analysisConfig } from '@/server/analysis/config';
 import { processNextJob } from '@/server/analysis/worker';
 import type { TenantContext } from '@/server/authz/context';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { setGitHubSourceForTests } from '@/server/github/source';
 import { reportConfig } from '@/server/reports/config';
 import { JSON_SCHEMA_VERSION } from '@/server/reports/exports';
@@ -129,8 +130,8 @@ describe('report generation', () => {
   it('builds a Turkish PDF whose text uses an embedded font with Turkish glyphs', async () => {
     const { tenant, project } = await setup();
     const resolved = await resolveSources(tenant, project.id, 'EXECUTIVE_SUMMARY', { ...parameters('EXECUTIVE_SUMMARY', 'PDF'), locale: 'tr' }, new Date());
-    const data = await loadReportData({ organizationId: tenant.organizationId, projectId: project.id, createdById: tenant.userId, type: 'EXECUTIVE_SUMMARY', parameters: resolved.parameters, requestedAt: new Date() }, MAX_PDF_ISSUES);
-    const document = composeReport({ type: 'EXECUTIVE_SUMMARY', title: 'Yönetici özeti — Çalışma ığüşöç', parameters: resolved.parameters, project: await loadProject(tenant.organizationId, project.id), data, generatedAt: new Date() });
+    const data = await asTenant(tenant.organizationId, () => loadReportData({ organizationId: tenant.organizationId, projectId: project.id, createdById: tenant.userId, type: 'EXECUTIVE_SUMMARY', parameters: resolved.parameters, requestedAt: new Date() }, MAX_PDF_ISSUES));
+    const document = composeReport({ type: 'EXECUTIVE_SUMMARY', title: 'Yönetici özeti — Çalışma ığüşöç', parameters: resolved.parameters, project: await asTenant(tenant.organizationId, () => loadProject(tenant.organizationId, project.id)), data, generatedAt: new Date() });
     expect(document.sections.map((section) => section.title)).toContain('Bugünkü teknik borç');
     const { buffer, pages } = await renderPdf(document, { locale: 'tr', author: 'test', compress: false });
     assertPdf(buffer);

@@ -24,6 +24,7 @@ import {
   type StateSummary,
   type TrendPoint,
 } from './score';
+import { tenantService } from '@/server/tenant-scope';
 
 /*
  * Dashboard read model. Every query filters by `ctx.organizationId` (derived server-side from the
@@ -50,7 +51,8 @@ type SnapshotRow = { id: string; projectId: string; finishedAt: Date; linesOfCod
  * With `since`, returns analyses finished from that moment on plus, per project, the last one before it
  * (needed to know the state at `since`). Sorted by finish time, oldest first.
  */
-export async function getAnalysisSnapshots(ctx: TenantContext, since: Date | null): Promise<AnalysisSnapshot[]> {
+export const getAnalysisSnapshots = tenantService(
+async function getAnalysisSnapshots(ctx: TenantContext, since: Date | null): Promise<AnalysisSnapshot[]> {
   assertCan(ctx, 'project:read');
   const window = since
     ? Prisma.sql`AND (a.finished_at >= ${since} OR a.id IN (
@@ -87,10 +89,12 @@ export async function getAnalysisSnapshots(ctx: TenantContext, since: Date | nul
     }))
     .reverse();
 }
+);
 
 export type ProjectCounts = { total: number; analyzed: number; pending: number };
 
-export async function getProjectCounts(ctx: TenantContext): Promise<ProjectCounts> {
+export const getProjectCounts = tenantService(
+async function getProjectCounts(ctx: TenantContext): Promise<ProjectCounts> {
   assertCan(ctx, 'project:read');
   const where = { organizationId: ctx.organizationId, archivedAt: null };
   const [total, analyzed] = await Promise.all([
@@ -99,6 +103,7 @@ export async function getProjectCounts(ctx: TenantContext): Promise<ProjectCount
   ]);
   return { total, analyzed, pending: total - analyzed };
 }
+);
 
 export type ProjectState = 'NOT_ANALYZED' | 'QUEUED' | 'RUNNING' | 'ANALYZED' | 'FAILED' | 'CANCELLED';
 
@@ -141,7 +146,8 @@ function projectState(status: AnalysisStatus | undefined): ProjectState {
 type LatestAnalysisRow = { id: string; projectId: string; number: number; status: AnalysisStatus; queuedAt: Date; finishedAt: Date | null };
 
 /** One page of projects with their latest analysis (two queries, regardless of page size). */
-export async function listProjectOverview(
+export const listProjectOverview = tenantService(
+async function listProjectOverview(
   ctx: TenantContext,
   options: { page: number; current: ReadonlyMap<string, AnalysisSnapshot> },
 ): Promise<{ rows: ProjectOverviewRow[]; page: number; pageCount: number; total: number }> {
@@ -189,6 +195,7 @@ export async function listProjectOverview(
   });
   return { rows, page, pageCount, total };
 }
+);
 
 export type RecentAnalysis = {
   id: string;
@@ -203,7 +210,8 @@ export type RecentAnalysis = {
   durationMs: number | null;
 };
 
-export async function listRecentAnalyses(ctx: TenantContext, range: ResolvedRange, take = RECENT_LIMIT): Promise<RecentAnalysis[]> {
+export const listRecentAnalyses = tenantService(
+async function listRecentAnalyses(ctx: TenantContext, range: ResolvedRange, take = RECENT_LIMIT): Promise<RecentAnalysis[]> {
   assertCan(ctx, 'project:read');
   const rows = await db.analysis.findMany({
     where: {
@@ -237,6 +245,7 @@ export async function listRecentAnalyses(ctx: TenantContext, range: ResolvedRang
     durationMs: a.durationMs ?? (a.startedAt && a.finishedAt ? Math.max(0, a.finishedAt.getTime() - a.startedAt.getTime()) : null),
   }));
 }
+);
 
 export type RecentIssue = {
   id: string;
@@ -255,7 +264,8 @@ export type RecentIssue = {
  * Issues of the current analyses, newest first by first detection. An issue re-reported by later
  * analyses keeps its original detection date (earliest row with the same project + fingerprint).
  */
-export async function listRecentIssues(ctx: TenantContext, analysisIds: readonly string[], range: ResolvedRange, take = RECENT_LIMIT): Promise<RecentIssue[]> {
+export const listRecentIssues = tenantService(
+async function listRecentIssues(ctx: TenantContext, analysisIds: readonly string[], range: ResolvedRange, take = RECENT_LIMIT): Promise<RecentIssue[]> {
   assertCan(ctx, 'project:read');
   if (analysisIds.length === 0) return [];
   const since = range.start ? Prisma.sql`AND fs.detected_at >= ${range.start}` : Prisma.empty;
@@ -272,6 +282,7 @@ export async function listRecentIssues(ctx: TenantContext, analysisIds: readonly
     ORDER BY fs.detected_at DESC, i.severity DESC, i.id DESC
     LIMIT ${take}`);
 }
+);
 
 export type ComplexityOverview = {
   /** Unresolved complexity findings in the current analyses. */
@@ -288,7 +299,8 @@ type ComplexityTotalsRow = { findings: number; files: number } & SeverityCounts;
  * Complexity as far as the stored data goes: findings in the COMPLEXITY category. Per-function
  * complexity values (and therefore an average) are not stored until the engine reports file metrics.
  */
-export async function getComplexityOverview(ctx: TenantContext, analysisIds: readonly string[]): Promise<ComplexityOverview> {
+export const getComplexityOverview = tenantService(
+async function getComplexityOverview(ctx: TenantContext, analysisIds: readonly string[]): Promise<ComplexityOverview> {
   assertCan(ctx, 'project:read');
   if (analysisIds.length === 0) return { findings: 0, files: 0, bySeverity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, topFiles: [] };
   const scope = Prisma.sql`i.organization_id = ${ctx.organizationId} AND i.analysis_id IN (${Prisma.join(analysisIds)})
@@ -318,6 +330,7 @@ export async function getComplexityOverview(ctx: TenantContext, analysisIds: rea
     topFiles,
   };
 }
+);
 
 export type DashboardData = {
   range: ResolvedRange;
@@ -367,7 +380,8 @@ export type LatestAnalyzedProject = {
   languages: { language: string; linesOfCode: number }[];
 };
 
-export async function getLatestAnalyzedProject(ctx: TenantContext): Promise<LatestAnalyzedProject | null> {
+export const getLatestAnalyzedProject = tenantService(
+async function getLatestAnalyzedProject(ctx: TenantContext): Promise<LatestAnalyzedProject | null> {
   assertCan(ctx, 'project:read');
   const analysis = await db.analysis.findFirst({
     where: { organizationId: ctx.organizationId, status: 'COMPLETED', finishedAt: { not: null }, project: { archivedAt: null } },
@@ -441,9 +455,11 @@ export async function getLatestAnalyzedProject(ctx: TenantContext): Promise<Late
     languages,
   };
 }
+);
 
 /** Everything the dashboard renders, for one organization and date range. */
-export async function getDashboardData(ctx: TenantContext, options: { range: RangeKey; page?: number; now?: Date }): Promise<DashboardData> {
+export const getDashboardData = tenantService(
+async function getDashboardData(ctx: TenantContext, options: { range: RangeKey; page?: number; now?: Date }): Promise<DashboardData> {
   assertCan(ctx, 'project:read');
   const range = resolveRange(options.range, options.now ?? new Date());
   const [snapshots, projects, recentAnalyses, activity, latestProject] = await Promise.all([
@@ -476,13 +492,15 @@ export async function getDashboardData(ctx: TenantContext, options: { range: Ran
     latestProject,
   };
 }
+);
 
 /**
  * One project of the caller's organization (for the project page): its latest analysis, the code
  * metrics of its latest completed analysis, and — only when that analysis was evaluated for debt —
  * its issue counts and score.
  */
-export async function getProjectOverview(ctx: TenantContext, projectId: string) {
+export const getProjectOverview = tenantService(
+async function getProjectOverview(ctx: TenantContext, projectId: string) {
   assertCan(ctx, 'project:read');
   const scope = { organizationId: ctx.organizationId, projectId };
   const [latestAnalysis, completed, evaluated] = await Promise.all([
@@ -515,3 +533,4 @@ export async function getProjectOverview(ctx: TenantContext, projectId: string) 
   const scorable = evaluated.debtScore?.status !== 'INSUFFICIENT_DATA';
   return { latestAnalysis, completed, evaluated, counts, score: scorable ? computeDebtScore(points, evaluated.linesOfCode) : null };
 }
+);

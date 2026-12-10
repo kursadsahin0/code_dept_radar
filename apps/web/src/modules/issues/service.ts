@@ -9,7 +9,9 @@ import { writeTrendSnapshot } from '@/modules/analytics/snapshot';
 import { assertCan, type TenantContext } from '@/server/authz/context';
 import { db } from '@/server/db';
 import { conflict, notFound } from '@/server/errors';
+import { enforceRateLimit, LIMITS } from '@/server/rate-limit';
 import { ISSUE_STATE_STATUSES, issueListSchema, type IssueKind, type IssueListInput, type IssueSort } from './schemas';
+import { tenantService } from '@/server/tenant-scope';
 
 /*
  * Issues detected by the debt engine. An issue row belongs to one analysis; every query here is
@@ -69,7 +71,8 @@ function categoryWhere(categories: readonly IssueCategory[] | undefined, kind: I
 }
 
 /** One page of the issues of an analysis. Filtering, search and sorting happen in the database. */
-export async function listIssues(ctx: TenantContext, analysisId: string, input: IssueListInput = {}) {
+export const listIssues = tenantService(
+async function listIssues(ctx: TenantContext, analysisId: string, input: IssueListInput = {}) {
   assertCan(ctx, 'project:read');
   const filters = issueListSchema.parse(input);
   const analysis = await db.analysis.findFirst({
@@ -116,6 +119,7 @@ export async function listIssues(ctx: TenantContext, analysisId: string, input: 
     total,
   };
 }
+);
 
 /** The analysis whose issues can still be acted on: the project's latest debt-evaluated one. */
 async function latestEvaluatedAnalysisId(client: Prisma.TransactionClient | typeof db, organizationId: string, projectId: string): Promise<string | null> {
@@ -160,7 +164,8 @@ function describeIssueRule(rule: DebtRule, run: RecordedRun) {
 }
 
 /** Status changes and detections of one issue across analyses, newest first. */
-export async function getIssueHistory(ctx: TenantContext, issueId: string) {
+export const getIssueHistory = tenantService(
+async function getIssueHistory(ctx: TenantContext, issueId: string) {
   assertCan(ctx, 'project:read');
   const issue = await db.analysisIssue.findFirst({ where: { id: issueId, organizationId: ctx.organizationId }, select: { id: true, projectId: true, fingerprint: true } });
   if (!issue) throw notFound('Issue not found.');
@@ -172,9 +177,11 @@ export async function getIssueHistory(ctx: TenantContext, issueId: string) {
   });
   return { issueId: issue.id, events };
 }
+);
 
 /** One issue with its rule, evidence, remediation and history. */
-export async function getIssue(ctx: TenantContext, issueId: string) {
+export const getIssue = tenantService(
+async function getIssue(ctx: TenantContext, issueId: string) {
   assertCan(ctx, 'project:read');
   const issue = await db.analysisIssue.findFirst({
     where: { id: issueId, organizationId: ctx.organizationId },
@@ -218,6 +225,7 @@ export async function getIssue(ctx: TenantContext, issueId: string) {
     history: events,
   };
 }
+);
 
 export type IssueDetail = Awaited<ReturnType<typeof getIssue>>;
 
@@ -226,8 +234,10 @@ export type IssueDetail = Awaited<ReturnType<typeof getIssue>>;
  * debt-evaluated analysis can be changed; the decision is carried to later analyses by the
  * issue's fingerprint. The engine never reverts it.
  */
-export async function updateIssueStatus(ctx: TenantContext, issueId: string, input: { status: IssueStatus; note?: string | undefined }) {
+export const updateIssueStatus = tenantService(
+async function updateIssueStatus(ctx: TenantContext, issueId: string, input: { status: IssueStatus; note?: string | undefined }) {
   assertCan(ctx, 'issue:triage');
+  await enforceRateLimit('issue-status', ctx.userId, LIMITS.issueStatus.max, LIMITS.issueStatus.windowMs);
   return db.$transaction(async (tx) => {
     const issue = await tx.analysisIssue.findFirst({
       where: { id: issueId, organizationId: ctx.organizationId },
@@ -256,6 +266,7 @@ export async function updateIssueStatus(ctx: TenantContext, issueId: string, inp
     return { id: issue.id, projectId: issue.projectId, status: input.status, changed: true };
   });
 }
+);
 
 export const acknowledgeIssue = (ctx: TenantContext, issueId: string, note?: string) => updateIssueStatus(ctx, issueId, { status: 'ACKNOWLEDGED', note });
 

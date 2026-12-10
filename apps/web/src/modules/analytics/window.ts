@@ -9,6 +9,7 @@ import { notFound } from '@/server/errors';
 import { aggregateFiles, aggregateIssues, aggregateLifecycle, aggregateManualChanges, EMPTY_FILES, EMPTY_ISSUES, EMPTY_LIFECYCLE, EMPTY_MANUAL, hasIssueFilter, type FileAggregate, type IssueFilter, type LanguageShare, type LifecycleAggregate, type ManualAggregate } from './aggregates';
 import { analyticsFilterSchema, ANALYTICS_STATUSES, resolveRange, type AnalyticsFilterInput, type AnalyticsStatus } from './schemas';
 import { ensureTrendSnapshots } from './snapshot';
+import { tenantService } from '@/server/tenant-scope';
 
 /*
  * The analyses a request looks at: one project, one branch, one date range, newest last
@@ -146,7 +147,8 @@ async function applyIssueFilter(organizationId: string, points: TrendPoint[], fi
   }
 }
 
-export async function loadAnalyticsWindow(ctx: TenantContext, projectId: string, input: AnalyticsFilterInput = {}, now: Date = new Date()) {
+export const loadAnalyticsWindow = tenantService(
+async function loadAnalyticsWindow(ctx: TenantContext, projectId: string, input: AnalyticsFilterInput = {}, now: Date = new Date()) {
   assertCan(ctx, 'project:read');
   const filter = analyticsFilterSchema.parse(input);
   const { organizationId } = ctx;
@@ -221,5 +223,6 @@ export async function loadAnalyticsWindow(ctx: TenantContext, projectId: string,
     pendingSnapshots: backfill.pending,
   };
 }
+);
 
 export type AnalyticsWindow = Awaited<ReturnType<typeof loadAnalyticsWindow>>;

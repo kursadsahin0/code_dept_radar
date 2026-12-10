@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { deleteAccountAction } from '@/modules/profile/actions';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { hashSessionToken } from '@/server/auth/sessions';
 import { addMember, signUp } from './helpers';
 

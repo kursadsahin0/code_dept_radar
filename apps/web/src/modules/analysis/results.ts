@@ -8,6 +8,7 @@ import { getDebtScore } from '@/modules/debt/service';
 import { assertCan, type TenantContext } from '@/server/authz/context';
 import { db } from '@/server/db';
 import { notFound } from '@/server/errors';
+import { tenantService } from '@/server/tenant-scope';
 
 /*
  * Read models of the analysis results page (docs/P09_ANALYSIS_RESULTS.md). Everything is counted
@@ -30,16 +31,19 @@ async function requireAnalysis(ctx: TenantContext, analysisId: string) {
  * towards the score: open, reopened and acknowledged. Resolved and ignored issues are reported
  * separately and never added to the open count.
  */
-export async function getIssueStatusCounts(ctx: TenantContext, analysisId: string) {
+export const getIssueStatusCounts = tenantService(
+async function getIssueStatusCounts(ctx: TenantContext, analysisId: string) {
   const analysis = await requireAnalysis(ctx, analysisId);
   const rows = await db.analysisIssue.groupBy({ by: ['status'], where: { organizationId: ctx.organizationId, analysisId: analysis.id }, _count: { _all: true } });
   const of = (...statuses: IssueStatus[]) => rows.filter((row) => statuses.includes(row.status)).reduce((sum, row) => sum + row._count._all, 0);
   const counts = { open: of('OPEN', 'REOPENED'), acknowledged: of('ACKNOWLEDGED'), resolved: of('RESOLVED'), ignored: of('WONT_FIX', 'FALSE_POSITIVE') };
   return { ...counts, unresolved: counts.open + counts.acknowledged, detected: counts.open + counts.acknowledged + counts.resolved + counts.ignored };
 }
+);
 
 /** Summary of an analysis: its score (recorded and current), issue counts and filter options. */
-export async function getAnalysisOverview(ctx: TenantContext, analysisId: string) {
+export const getAnalysisOverview = tenantService(
+async function getAnalysisOverview(ctx: TenantContext, analysisId: string) {
   const analysis = await requireAnalysis(ctx, analysisId);
   const where = { organizationId: ctx.organizationId, analysisId: analysis.id };
   const [score, statuses, rules, languages, files, security] = await Promise.all([
@@ -67,11 +71,13 @@ export async function getAnalysisOverview(ctx: TenantContext, analysisId: string
     },
   };
 }
+);
 
 export type AnalysisOverview = Awaited<ReturnType<typeof getAnalysisOverview>>;
 
 /** Unresolved issues of an analysis by severity, by category and by language. */
-export async function getIssueDistributions(ctx: TenantContext, analysisId: string) {
+export const getIssueDistributions = tenantService(
+async function getIssueDistributions(ctx: TenantContext, analysisId: string) {
   const analysis = await requireAnalysis(ctx, analysisId);
   const where = { organizationId: ctx.organizationId, analysisId: analysis.id, status: { in: UNRESOLVED } };
   const [severity, category, language] = await Promise.all([
@@ -93,6 +99,7 @@ export async function getIssueDistributions(ctx: TenantContext, analysisId: stri
     language: language.map((row) => ({ language: row.language, issues: row._count._all })).sort((a, b) => b.issues - a.issues),
   };
 }
+);
 
 export type IssueDistributions = Awaited<ReturnType<typeof getIssueDistributions>>;
 
@@ -106,7 +113,8 @@ type FunctionRow = { path: string; name: string | null; line: number | null; com
  *   engine keeps the most complex functions of each file, so this is a ranking of real
  *   measurements, not an issue list.
  */
-export async function getHotspots(ctx: TenantContext, analysisId: string) {
+export const getHotspots = tenantService(
+async function getHotspots(ctx: TenantContext, analysisId: string) {
   const analysis = await requireAnalysis(ctx, analysisId);
   const where = { organizationId: ctx.organizationId, analysisId: analysis.id, status: { in: UNRESOLVED } };
   const top = await db.analysisIssue.groupBy({
@@ -147,5 +155,6 @@ export async function getHotspots(ctx: TenantContext, analysisId: string) {
     functions: functions.map((row) => ({ filePath: row.path, name: row.name ?? '(anonymous)', line: row.line, complexity: row.complexity ?? 0, length: row.length, nestingDepth: row.nesting, parameters: row.parameters })),
   };
 }
+);
 
 export type Hotspots = Awaited<ReturnType<typeof getHotspots>>;

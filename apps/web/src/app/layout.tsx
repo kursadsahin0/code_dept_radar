@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
 import { Outfit } from 'next/font/google';
@@ -27,10 +28,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const { locale } = await getI18n();
+  // Set per request by src/proxy.ts; the theme script must carry it or the CSP blocks it.
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
     <html lang={locale} data-theme="dark" suppressHydrationWarning className={cn(outfit.variable, GeistSans.variable, GeistMono.variable)}>
       <body className="min-h-dvh">
-        <ThemeProvider>
+        <ThemeProvider nonce={nonce}>
           <TooltipProvider delayDuration={400} skipDelayDuration={200}>
             <I18nProvider locale={locale}>
               {children}

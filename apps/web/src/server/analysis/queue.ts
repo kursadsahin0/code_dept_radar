@@ -6,6 +6,7 @@ import { db } from '../db';
 import type { Db } from '../db-types';
 import { ANALYSIS_ERROR_MESSAGE } from './errors';
 import { RESET_PROGRESS, transitionAnalysis } from './status';
+import { systemService } from '../tenant-scope';
 
 /*
  * PostgreSQL-backed job queue for analyses. One row per analysis (unique), so an analysis can
@@ -21,7 +22,8 @@ export async function enqueueAnalysisJob(client: Db, analysisId: string, maxAtte
 }
 
 /** Claims the oldest runnable job for this worker, or returns null when the queue is empty. */
-export async function claimNextJob(workerId: string): Promise<ClaimedJob | null> {
+export const claimNextJob = systemService(
+async function claimNextJob(workerId: string): Promise<ClaimedJob | null> {
   const rows = await db.$queryRaw<ClaimedJob[]>(Prisma.sql`
     UPDATE analysis_jobs SET status = 'RUNNING', attempts = attempts + 1, locked_at = now(), locked_by = ${workerId},
       started_at = now(), completed_at = NULL, updated_at = now()
@@ -35,6 +37,7 @@ export async function claimNextJob(workerId: string): Promise<ClaimedJob | null>
     RETURNING id, analysis_id AS "analysisId", attempts, max_attempts AS "maxAttempts"`);
   return rows[0] ?? null;
 }
+);
 
 /** Refreshes the lock. False means this worker no longer owns the job and must stop writing. */
 export async function heartbeatJob(jobId: string, workerId: string): Promise<boolean> {
@@ -71,7 +74,8 @@ type StaleJob = ClaimedJob & { cancelRequested: boolean };
  * queue if the job has attempts left, and fails otherwise. Partial file results of the dead attempt
  * are discarded. Safe to call from every worker at any time.
  */
-export async function recoverStaleJobs(staleMs: number): Promise<{ requeued: number; failed: number }> {
+export const recoverStaleJobs = systemService(
+async function recoverStaleJobs(staleMs: number): Promise<{ requeued: number; failed: number }> {
   return db.$transaction(async (tx) => {
     const stale = await tx.$queryRaw<StaleJob[]>(Prisma.sql`
       SELECT j.id, j.analysis_id AS "analysisId", j.attempts, j.max_attempts AS "maxAttempts", (a.cancel_requested_at IS NOT NULL) AS "cancelRequested"
@@ -100,3 +104,4 @@ export async function recoverStaleJobs(staleMs: number): Promise<{ requeued: num
     return { requeued, failed };
   });
 }
+);

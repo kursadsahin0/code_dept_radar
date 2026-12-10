@@ -16,9 +16,13 @@
     "db:migrate": "pnpm --filter @cdr/db migrate:deploy",
     "db:migrate:dev": "pnpm --filter @cdr/db migrate:dev",
     "db:status": "pnpm --filter @cdr/db migrate:status",
-    "worker": "pnpm --filter @cdr/web worker"
+    "worker": "pnpm --filter @cdr/web worker",
+    "services:up": "docker compose up -d --wait",
+    "services:down": "docker compose down",
+    "prepare": "lefthook install"
   },
   "devDependencies": {
+    "lefthook": "^2.3.2",
     "turbo": "^2.11.14"
   }
 }

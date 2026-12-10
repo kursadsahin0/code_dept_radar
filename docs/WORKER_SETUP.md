@@ -14,6 +14,14 @@ What the worker does and how the pipeline is built: [P07_ANALYSIS_PIPELINE.md](P
 
 The worker needs no inbound port.
 
+## 1a. The analysis sandbox
+
+Repository files are read and parsed in a separate process, `apps/web/dist/sandbox/analysis-child.mjs`, with an empty environment, read access to its one archive and no write or process permissions. The design and its limits: [SECURITY_PLAN.md § 5](SECURITY_PLAN.md#5-analysis-sandbox).
+
+- The bundle is built by `corepack pnpm --filter @cdr/web build:sandbox`.
+- Production: build the image with `cd apps/web && corepack pnpm sandbox:image`, set `SANDBOX_MODE=container` and `SANDBOX_IMAGE` (default `cdr-analysis-sandbox:latest`), and run the worker on a host with the Docker CLI and access to the daemon. The worker then starts each analysis in a container with no network. `worker`, `build` and the test suite build it first; the worker refuses to start if it is missing.
+- The process cannot restrict its own network access. Do not run the worker on a host with access to secrets you would not give a parser.
+
 ## 2. Running it
 
 ```bash

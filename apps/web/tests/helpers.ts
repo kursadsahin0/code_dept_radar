@@ -2,7 +2,7 @@ import { SESSION_COOKIE } from '@/lib/session-cookie';
 import { ensurePersonalWorkspace } from '@/modules/organizations/service';
 import type { TenantContext } from '@/server/authz/context';
 import { createSession } from '@/server/auth/sessions';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 
 export const ORIGIN = 'http://localhost:3100';
 

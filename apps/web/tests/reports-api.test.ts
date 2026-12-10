@@ -25,7 +25,7 @@ import { startAnalysis } from '@/modules/analysis/service';
 import { createProject } from '@/modules/projects/service';
 import { analysisConfig } from '@/server/analysis/config';
 import { processNextJob } from '@/server/analysis/worker';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { setGitHubSourceForTests } from '@/server/github/source';
 import { MemoryReportStorage, setReportStorageForTests } from '@/server/reports/storage';
 import { FakeGitHubSource, repositoryArchive } from './analysis-fixtures';

@@ -9,6 +9,7 @@ import { findFileMoves, type FileMove, type MoveMatch } from './file-identity';
 import { fileHistorySchema, type AnalyticsFilterInput } from './schemas';
 import { analyticsOverview, complexityTrend, healthTrend, historicalInsights, issueTrend, languageHistory, lifecycleTrend, remediationProgress } from './trends';
 import { loadAnalyticsWindow, type AnalyticsWindow } from './window';
+import { tenantService } from '@/server/tenant-scope';
 
 /*
  * Historical analytics of a project (docs/P10_HISTORICAL_ANALYTICS.md). Every function authorizes
@@ -121,7 +122,8 @@ async function hotspotsOf(window: AnalyticsWindow) {
 export type HotspotHistory = Awaited<ReturnType<typeof hotspotsOf>>;
 
 /** Everything the analytics page shows, from one window. */
-export async function getProjectAnalytics(ctx: TenantContext, projectId: string, input: Input = {}, now: Date = new Date()) {
+export const getProjectAnalytics = tenantService(
+async function getProjectAnalytics(ctx: TenantContext, projectId: string, input: Input = {}, now: Date = new Date()) {
   const window = await loadAnalyticsWindow(ctx, projectId, input, now);
   const hotspots = await hotspotsOf(window);
   const { points } = window;
@@ -144,20 +146,23 @@ export async function getProjectAnalytics(ctx: TenantContext, projectId: string,
     insights: historicalInsights(points, hotspots.files),
   };
 }
+);
 
 export type ProjectAnalytics = Awaited<ReturnType<typeof getProjectAnalytics>>;
 
-export async function getAnalyticsOverview(ctx: TenantContext, projectId: string, input: Input = {}, now: Date = new Date()) {
+export const getAnalyticsOverview = tenantService(
+async function getAnalyticsOverview(ctx: TenantContext, projectId: string, input: Input = {}, now: Date = new Date()) {
   const window = await loadAnalyticsWindow(ctx, projectId, input, now);
   return { ...scopeOf(window), branches: window.branches, languages: window.languages, activity: window.activity, totalAnalyses: window.totalAnalyses, lastAnalysis: window.lastAnalysis, hasResults: window.hasResults, overview: analyticsOverview(window.points) };
 }
+);
 
 const derived =
   <T>(derive: (points: AnalyticsWindow['points']) => T) =>
-  async (ctx: TenantContext, projectId: string, input: Input = {}, now: Date = new Date()) => {
+  tenantService(async (ctx: TenantContext, projectId: string, input: Input = {}, now: Date = new Date()) => {
     const window = await loadAnalyticsWindow(ctx, projectId, input, now);
     return { ...scopeOf(window), ...derive(window.points) };
-  };
+  });
 
 export const getHealthTrend = derived(healthTrend);
 export const getIssueTrend = derived(issueTrend);
@@ -166,15 +171,19 @@ export const getComplexityTrend = derived(complexityTrend);
 export const getLanguageHistory = derived(languageHistory);
 export const getRemediationProgress = derived(remediationProgress);
 
-export async function getHotspotHistory(ctx: TenantContext, projectId: string, input: Input = {}, now: Date = new Date()) {
+export const getHotspotHistory = tenantService(
+async function getHotspotHistory(ctx: TenantContext, projectId: string, input: Input = {}, now: Date = new Date()) {
   const window = await loadAnalyticsWindow(ctx, projectId, input, now);
   return { ...scopeOf(window), ...(await hotspotsOf(window)) };
 }
+);
 
-export async function getHistoricalInsights(ctx: TenantContext, projectId: string, input: Input = {}, now: Date = new Date()) {
+export const getHistoricalInsights = tenantService(
+async function getHistoricalInsights(ctx: TenantContext, projectId: string, input: Input = {}, now: Date = new Date()) {
   const window = await loadAnalyticsWindow(ctx, projectId, input, now);
   return { ...scopeOf(window), ...historicalInsights(window.points, (await hotspotsOf(window)).files) };
 }
+);
 
 type PathCounts = { analysisId: string; issues: number; detected: number; critical: number; high: number; medium: number; low: number; info: number };
 
@@ -210,7 +219,8 @@ export type FileRename = { analysisId: string; number: number; from: string; to:
  * continues under the earlier path. `present` says whether the file existed in that analysis;
  * where it did not, the issue count is null. A start that no move explains stays a start.
  */
-export async function getFileHistory(ctx: TenantContext, projectId: string, input: Input & { path?: unknown } = {}, now: Date = new Date()) {
+export const getFileHistory = tenantService(
+async function getFileHistory(ctx: TenantContext, projectId: string, input: Input & { path?: unknown } = {}, now: Date = new Date()) {
   const { path: rawPath, ...filters } = input;
   const { path } = fileHistorySchema.parse({ path: rawPath });
   const window = await loadAnalyticsWindow(ctx, projectId, filters, now);
@@ -283,5 +293,6 @@ export async function getFileHistory(ctx: TenantContext, projectId: string, inpu
     movedTo,
   };
 }
+);
 
 export type FileHistory = Awaited<ReturnType<typeof getFileHistory>>;

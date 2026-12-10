@@ -15,7 +15,7 @@ vi.mock('@/server/auth/session', () => ({
 import { GET as callback } from '@/app/api/integrations/github/callback/route';
 import { POST as webhook } from '@/app/api/webhooks/github/route';
 import { startGitHubConnect } from '@/modules/github/service';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { setGitHubApiForTests } from '@/server/github/client';
 import { GITHUB_STATE_COOKIE } from '@/server/github/state';
 import { installation, MockGitHub } from './github-mock';

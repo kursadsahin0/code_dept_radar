@@ -1,3 +1,4 @@
+import { systemService } from '@/server/tenant-scope';
 import 'server-only';
 
 import { conflict } from '@/server/errors';
@@ -18,7 +19,8 @@ export async function updateProfile(userId: string, input: { name: string; image
  * owns is removed only when they are its sole member; otherwise ownership must be handed over first,
  * so the team is never left without an owner.
  */
-export async function deleteUserAccount(userId: string) {
+export const deleteUserAccount = systemService(
+async function deleteUserAccount(userId: string) {
   const ownedTeams = await db.organization.findMany({
     where: { kind: 'TEAM', members: { some: { userId, role: 'OWNER' } } },
     select: { id: true, name: true, _count: { select: { members: true } } },
@@ -35,3 +37,4 @@ export async function deleteUserAccount(userId: string) {
     await tx.user.delete({ where: { id: userId } });
   });
 }
+);

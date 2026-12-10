@@ -1,34 +1,15 @@
 import 'server-only';
 
-import {
-  analyzeFile,
-  buildIgnoreMatcher,
-  createDebtDetector,
-  DEBT_RULES,
-  discoverEntry,
-  filterFiles,
-  isGitignorePath,
-  MAX_IGNORE_FILE_BYTES,
-  MetricsCollector,
-  planCandidates,
-  readTar,
-  skippedFile,
-  type DebtReport,
-  type DiscoveredFile,
-  type FilePlan,
-  type FileResult,
-  type LanguageId,
-} from '@cdr/analysis-engine';
-
 import { writeTrendSnapshot } from '@/modules/analytics/snapshot';
 
 import { db } from '../db';
 import type { AnalysisConfig } from './config';
 import { loadRuleSettings, writeDebtResults } from './debt';
 import { AnalysisFailure, AnalysisInterrupted, ANALYSIS_ERROR_MESSAGE, describeError, toAnalysisFailure, type InterruptReason } from './errors';
-import { downloadArchive, openArchive, removeArchive, resolveTarget } from './fetcher';
+import { downloadArchive, removeArchive, resolveTarget } from './fetcher';
 import { clearAnalysisResults, progressFields, writeFileBatch, writeSummary } from './persistence';
 import { resolveRepositoryAccess } from './provider';
+import { analyzeInSandbox, type SandboxResult } from './sandbox/runner';
 import { finishJob, heartbeatJob, requeueJob, type ClaimedJob } from './queue';
 import { RESET_PROGRESS, transitionAnalysis } from './status';
 
@@ -37,8 +18,9 @@ import { RESET_PROGRESS, transitionAnalysis } from './status';
  *
  *   FETCHING → DISCOVERING_FILES → DETECTING_LANGUAGES → PARSING → COLLECTING_METRICS → DETECTING_DEBT → PERSISTING → COMPLETED
  *
- * Each stage is a module of its own (provider, fetcher, engine discovery / parsers / collector,
- * persistence); this file only sequences them, reports progress and decides what a failure means.
+ * Each stage is a module of its own (provider, fetcher, sandbox, persistence); this file only sequences
+ * them, reports progress and decides what a failure means. Repository bytes are read and parsed only
+ * inside the sandbox (sandbox/runner.ts).
  */
 
 export type JobOutcome = 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'TIMED_OUT' | 'REQUEUED' | 'LOST';
@@ -100,66 +82,6 @@ class Guard {
   }
 }
 
-/** File Discovery over the archive: every file header, plus the content of .gitignore files. */
-async function discoverFiles(archive: string, config: AnalysisConfig, guard: Guard) {
-  const files: DiscoveredFile[] = [];
-  const gitignores = new Map<string, string>();
-  const seen = new Set<string>();
-  const entries = readTar(openArchive(archive), {
-    select: (header) => {
-      const file = discoverEntry(header);
-      return Boolean(file?.safe && file.kind === 'file' && isGitignorePath(file.path));
-    },
-    maxContentBytes: MAX_IGNORE_FILE_BYTES,
-    maxTotalBytes: config.limits.maxExtractedBytes,
-    maxEntries: config.limits.maxArchiveEntries,
-  });
-  let count = 0;
-  for await (const entry of entries) {
-    if ((count += 1) % 500 === 0) guard.checkpoint();
-    const file = discoverEntry(entry);
-    // The same path twice in one archive: the first entry wins.
-    if (!file || seen.has(file.path)) continue;
-    seen.add(file.path);
-    files.push(file);
-    if (entry.content && file.safe) gitignores.set(file.path, entry.content.toString('utf8'));
-  }
-  return { files, gitignores };
-}
-
-/**
- * The debt detector behind a guard: rules already fail one by one inside the engine, and should
- * the engine itself fail, the analysis still completes — with every rule reported as failed and
- * therefore without a debt score.
- */
-function createSafeDetector(settings: Awaited<ReturnType<typeof loadRuleSettings>>) {
-  let error: string | null = null;
-  let detector: ReturnType<typeof createDebtDetector> | null = null;
-  const guarded = <T,>(action: () => T): T | null => {
-    if (error) return null;
-    try {
-      return action();
-    } catch (cause) {
-      error = describeError(cause).slice(0, 300);
-      console.error('[worker] debt detection failed:', error);
-      return null;
-    }
-  };
-  detector = guarded(() => createDebtDetector({ settings }));
-  return {
-    add(file: FileResult): void {
-      if (file.status !== 'PARSED' || !file.facts || !file.language) return;
-      const { facts, language } = file;
-      guarded(() => detector?.addFile({ path: file.path, language, totalLines: file.totalLines ?? 0, codeLines: file.codeLines ?? 0, functionCount: file.functionCount ?? 0, totalComplexity: file.totalComplexity ?? 0, facts }));
-    },
-    finish(): DebtReport {
-      const report = guarded(() => detector?.finish() ?? null);
-      if (report) return report;
-      return { issues: [], rules: DEBT_RULES.map((rule) => ({ ruleId: rule.id, ruleVersion: rule.version, status: 'FAILED', issues: 0, suppressed: 0, dropped: 0, errorMessage: error ?? 'Debt detection did not run.', thresholds: {}, severityOverride: null })) };
-    },
-  };
-}
-
 async function run(job: ClaimedJob, workerId: string, config: AnalysisConfig, guard: Guard): Promise<void> {
   const analysisId = job.analysisId;
   const analysis = await db.analysis.findUnique({
@@ -185,78 +107,29 @@ async function run(job: ClaimedJob, workerId: string, config: AnalysisConfig, gu
       if (!(await transitionAnalysis(db, analysisId, to, data))) throw new AnalysisInterrupted('CANCELLED');
     };
 
-    // ── DISCOVERING_FILES ──
-    await advance('DISCOVERING_FILES');
-    const { files, gitignores } = await discoverFiles(archive, config, guard);
-    const matcher = buildIgnoreMatcher({ gitignores, userPatterns: analysis.project.ignoredPaths });
-    const { candidates, skipped } = filterFiles(files, matcher);
-
-    // ── DETECTING_LANGUAGES ──
-    await advance('DETECTING_LANGUAGES', { totalFiles: files.length });
-    const plans = planCandidates(candidates, config.limits);
-
-    // ── PARSING ──
-    await advance('PARSING', { filesAnalyzed: 0, skippedFiles: 0, failedFiles: 0 });
-    const collector = new MetricsCollector();
-    // Debt rules read each file's syntax-tree facts while it is in memory; the facts are not stored.
-    const debt = createSafeDetector(await loadRuleSettings(db, analysis.projectId));
-    let batch: FileResult[] = [];
-    let recordedSkips = 0;
-    let unrecordedSkips = 0;
-    const flush = async () => {
-      await guard.beat();
-      guard.checkpoint();
-      if (batch.length > 0) await writeFileBatch(analysisId, batch, collector.counts());
-      batch = [];
-    };
-    const record = async (file: FileResult) => {
-      collector.add(file);
-      debt.add(file);
-      if (file.status === 'SKIPPED' && (recordedSkips += 1) > config.limits.maxRecordedSkips) unrecordedSkips += 1;
-      else batch.push(file.facts ? { ...file, facts: null } : file);
-      if (batch.length >= config.batchSize) await flush();
-    };
-
-    const toRead = new Map<string, LanguageId>();
-    for (const plan of [...skipped, ...plans] satisfies FilePlan[]) {
-      if (plan.action === 'READ') toRead.set(plan.path, plan.language);
-      else await record(skippedFile(plan, plan.reason));
-    }
-
-    const entries = readTar(openArchive(archive), {
-      select: (header) => {
-        const file = discoverEntry(header);
-        return Boolean(file?.safe && file.kind === 'file' && toRead.has(file.path));
+    // ── DISCOVERING_FILES … DETECTING_DEBT ──
+    // Everything that reads repository bytes runs in the sandboxed process (sandbox/child.ts). It
+    // reports its stages and file batches in order; this side advances the analysis and writes.
+    const result: SandboxResult = await analyzeInSandbox(
+      { archive, ignoredPaths: analysis.project.ignoredPaths, limits: config.limits, batchSize: config.batchSize, ruleSettings: await loadRuleSettings(db, analysis.projectId) },
+      {
+        signal: guard.signal,
+        onProgress: async (message) => {
+          if (message.t === 'batch') {
+            await guard.beat();
+            guard.checkpoint();
+            await writeFileBatch(analysisId, message.files, message.counts);
+          } else if (message.stage === 'DETECTING_LANGUAGES') {
+            await advance('DETECTING_LANGUAGES', { totalFiles: message.totalFiles });
+          } else if (message.stage === 'PARSING') {
+            await advance('PARSING', { filesAnalyzed: 0, skippedFiles: 0, failedFiles: 0 });
+          } else {
+            await advance(message.stage);
+          }
+        },
       },
-      maxContentBytes: config.limits.maxFileBytes,
-      maxTotalBytes: config.limits.maxExtractedBytes,
-      maxEntries: config.limits.maxArchiveEntries,
-    });
-    let parsedSinceYield = 0;
-    for await (const entry of entries) {
-      if (!entry.content) continue;
-      const file = discoverEntry(entry);
-      const language = file ? toRead.get(file.path) : undefined;
-      if (!file || !language) continue;
-      toRead.delete(file.path);
-      guard.checkpoint();
-      // analyzeFile parses text only: the file is never written out, imported or executed.
-      await record(analyzeFile({ path: file.path, language, content: entry.content }));
-      // Parsing is synchronous: give timers and I/O a turn so heartbeats keep flowing.
-      if ((parsedSinceYield += 1) % 25 === 0) await new Promise((resolve) => setImmediate(resolve));
-    }
-    for (const [path, language] of toRead) {
-      await record({ ...skippedFile({ path, size: 0, language }, 'EMPTY'), status: 'FAILED', skipReason: null, errorMessage: 'The file could not be read from the repository archive.' });
-    }
-    await flush();
-
-    // ── COLLECTING_METRICS ──
-    await advance('COLLECTING_METRICS');
-    const metrics = collector.summary();
-
-    // ── DETECTING_DEBT ──
-    await advance('DETECTING_DEBT');
-    const report = debt.finish();
+    );
+    const { metrics, report, unrecordedSkips } = result;
 
     // ── PERSISTING ──
     await advance('PERSISTING');

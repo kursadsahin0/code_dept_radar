@@ -1,8 +1,9 @@
+import { asSystem } from '@/server/tenant-scope';
 import { describe, expect, it } from 'vitest';
 
 import { createOrganization } from '@/modules/organizations/service';
 import { createProject } from '@/modules/projects/service';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { addMember, signUp } from './helpers';
 
 const input = (name: string) => ({ name, description: undefined, repositoryUrl: 'https://github.com/acme/app' });
@@ -101,7 +102,7 @@ describe('database relationships and cascades', () => {
 describe('time zone handling', () => {
   it('agrees with the database clock regardless of the server time zone', async () => {
     const { db } = await import('@/server/db');
-    const [row] = await db.$queryRaw<{ now: Date; zone: string }[]>`SELECT now() AS now, current_setting('TimeZone') AS zone`;
+    const [row] = await asSystem(() => db.$queryRaw<{ now: Date; zone: string }[]>`SELECT now() AS now, current_setting('TimeZone') AS zone`);
     expect(row?.zone).toBe('UTC');
     expect(Math.abs((row?.now.getTime() ?? 0) - Date.now())).toBeLessThan(60_000);
   });

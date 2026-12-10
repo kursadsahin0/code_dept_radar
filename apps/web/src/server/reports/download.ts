@@ -6,7 +6,7 @@ import { openReportFile, ReportGone } from '@/modules/reports/service';
 import { getAppContext, getSession } from '../auth/session';
 import { AppError } from '../errors';
 
-const STATUS: Record<AppError['code'], number> = { UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, INVALID: 400, UNAVAILABLE: 503 };
+const STATUS: Record<AppError['code'], number> = { UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, INVALID: 400, UNAVAILABLE: 503, RATE_LIMITED: 429 };
 const TYPE = { PDF: 'application/pdf', CSV: 'text/csv; charset=utf-8', JSON: 'application/json; charset=utf-8' } as const;
 
 const error = (code: string, status: number, message?: string) => NextResponse.json({ error: code, ...(message ? { message } : {}) }, { status, headers: { 'cache-control': 'no-store' } });

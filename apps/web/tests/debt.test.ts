@@ -16,7 +16,7 @@ import { processNextJob } from '@/server/analysis/worker';
 import { isSameOrigin } from '@/server/api';
 import type { TenantContext } from '@/server/authz/context';
 import { can } from '@/server/authz/permissions';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { setGitHubSourceForTests } from '@/server/github/source';
 import { FakeGitHubSource, repositoryArchive, type ArchiveEntry } from './analysis-fixtures';
 import { addMember, signUp } from './helpers';

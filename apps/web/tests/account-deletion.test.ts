@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { deleteUserAccount } from '@/modules/profile/service';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { findSessionByToken } from '@/server/auth/sessions';
 import { addMember, signUp } from './helpers';
 

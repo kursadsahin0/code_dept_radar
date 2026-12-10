@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { assertCan, type TenantContext } from '@/server/authz/context';
 import { db } from '@/server/db';
 import { conflict, notFound } from '@/server/errors';
+import { tenantService } from '@/server/tenant-scope';
 
 /*
  * Comparison of two analyses of one project (docs/ISSUE_COMPARISON.md).
@@ -137,7 +138,8 @@ const CONDITION: Record<CompareBucket, Prisma.Sql> = {
  * Compares analysis `headId` with an earlier analysis of the same project. Without `base`, the
  * closest earlier analysis that has debt results is used. Both must be completed and evaluated.
  */
-export async function compareAnalyses(ctx: TenantContext, headId: string, input: CompareInput = {}) {
+export const compareAnalyses = tenantService(
+async function compareAnalyses(ctx: TenantContext, headId: string, input: CompareInput = {}) {
   assertCan(ctx, 'project:read');
   const options = compareSchema.parse(input);
   const head = await db.analysis.findFirst({ where: { id: headId, organizationId: ctx.organizationId }, select: SIDE });
@@ -225,5 +227,6 @@ export async function compareAnalyses(ctx: TenantContext, headId: string, input:
     },
   };
 }
+);
 
 export type AnalysisComparison = Awaited<ReturnType<typeof compareAnalyses>>;

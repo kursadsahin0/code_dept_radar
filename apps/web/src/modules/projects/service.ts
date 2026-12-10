@@ -20,6 +20,7 @@ import {
   type UpdateProjectData,
 } from './schemas';
 import { deleteProjectReportFiles } from '@/modules/reports/service';
+import { tenantService } from '@/server/tenant-scope';
 
 /** Every query below is scoped by `ctx.organizationId`, derived server-side from the session. */
 
@@ -53,7 +54,8 @@ export type ListProjectsOptions = {
   status?: StatusFilter | undefined;
 };
 
-export async function listProjects(ctx: TenantContext, options: ListProjectsOptions = {}) {
+export const listProjects = tenantService(
+async function listProjects(ctx: TenantContext, options: ListProjectsOptions = {}) {
   assertCan(ctx, 'project:read');
   const orderBy: Prisma.ProjectOrderByWithRelationInput[] =
     options.sort === 'name'
@@ -85,11 +87,13 @@ export async function listProjects(ctx: TenantContext, options: ListProjectsOpti
     orderBy,
   });
 }
+);
 
 export type ProjectListItem = Awaited<ReturnType<typeof listProjects>>[number];
 
 /** Project counts for the list page, so an empty filter result can be told apart from "no projects". */
-export async function countProjects(ctx: TenantContext) {
+export const countProjects = tenantService(
+async function countProjects(ctx: TenantContext) {
   assertCan(ctx, 'project:read');
   const [active, archived] = await Promise.all([
     db.project.count({ where: { organizationId: ctx.organizationId, archivedAt: null } }),
@@ -97,8 +101,10 @@ export async function countProjects(ctx: TenantContext) {
   ]);
   return { active, archived };
 }
+);
 
-export async function getProject(ctx: TenantContext, projectId: string) {
+export const getProject = tenantService(
+async function getProject(ctx: TenantContext, projectId: string) {
   assertCan(ctx, 'project:read');
   const project = await db.project.findFirst({
     where: { id: projectId, organizationId: ctx.organizationId },
@@ -107,6 +113,7 @@ export async function getProject(ctx: TenantContext, projectId: string) {
   if (!project) throw notFound('Project not found.');
   return project;
 }
+);
 
 export type ProjectDetail = Awaited<ReturnType<typeof getProject>>;
 
@@ -176,7 +183,8 @@ async function verifyGitHubRepository(ctx: TenantContext, ref: GitHubRepositoryR
 /** Parsed `createProjectSchema` output; the analysis settings are optional for server-side callers. */
 export type CreateProjectArgs = Pick<CreateProjectData, 'name'> & Partial<Omit<CreateProjectData, 'name'>>;
 
-export async function createProject(ctx: TenantContext, input: CreateProjectArgs) {
+export const createProject = tenantService(
+async function createProject(ctx: TenantContext, input: CreateProjectArgs) {
   assertCan(ctx, 'project:create');
   const base = slugify(input.name);
   // GitHub is asked before the transaction starts, so no database transaction waits on the network.
@@ -217,6 +225,7 @@ export async function createProject(ctx: TenantContext, input: CreateProjectArgs
     throw error;
   }
 }
+);
 
 async function requireProject(tx: Tx | typeof db, ctx: TenantContext, projectId: string) {
   const project = await tx.project.findFirst({
@@ -227,7 +236,8 @@ async function requireProject(tx: Tx | typeof db, ctx: TenantContext, projectId:
   return project;
 }
 
-export async function updateProject(ctx: TenantContext, projectId: string, input: UpdateProjectData) {
+export const updateProject = tenantService(
+async function updateProject(ctx: TenantContext, projectId: string, input: UpdateProjectData) {
   assertCan(ctx, 'project:update');
   return db.$transaction(async (tx) => {
     const project = await requireProject(tx, ctx, projectId);
@@ -235,23 +245,29 @@ export async function updateProject(ctx: TenantContext, projectId: string, input
     return tx.project.update({ where: { id: project.id }, data: { name: input.name, description: input.description ?? null }, select: { id: true, name: true } });
   });
 }
+);
 
 /** Read by the analysis worker when the next analysis starts. Saving these starts nothing. */
-export async function updateAnalysisSettings(ctx: TenantContext, projectId: string, input: AnalysisSettingsData) {
+export const updateAnalysisSettings = tenantService(
+async function updateAnalysisSettings(ctx: TenantContext, projectId: string, input: AnalysisSettingsData) {
   assertCan(ctx, 'project:update');
   const project = await requireProject(db, ctx, projectId);
   await db.project.update({ where: { id: project.id }, data: { analysisBranch: input.analysisBranch ?? null, ignoredPaths: input.ignoredPaths } });
 }
+);
 
-export async function archiveProject(ctx: TenantContext, projectId: string) {
+export const archiveProject = tenantService(
+async function archiveProject(ctx: TenantContext, projectId: string) {
   assertCan(ctx, 'project:archive');
   const project = await requireProject(db, ctx, projectId);
   if (project.archivedAt) throw conflict('This project is already archived.');
   await db.project.update({ where: { id: project.id }, data: { status: 'ARCHIVED', archivedAt: new Date() } });
   return project;
 }
+);
 
-export async function restoreProject(ctx: TenantContext, projectId: string) {
+export const restoreProject = tenantService(
+async function restoreProject(ctx: TenantContext, projectId: string) {
   assertCan(ctx, 'project:archive');
   return db.$transaction(async (tx) => {
     const project = await requireProject(tx, ctx, projectId);
@@ -265,8 +281,10 @@ export async function restoreProject(ctx: TenantContext, projectId: string) {
     return project;
   });
 }
+);
 
-export async function deleteProject(ctx: TenantContext, projectId: string) {
+export const deleteProject = tenantService(
+async function deleteProject(ctx: TenantContext, projectId: string) {
   assertCan(ctx, 'project:delete');
   await requireProject(db, ctx, projectId);
   // Report files live outside the database; the rows go with the project (cascade).
@@ -278,9 +296,11 @@ export async function deleteProject(ctx: TenantContext, projectId: string) {
     if (project.repositoryId) await tx.repository.deleteMany({ where: { id: project.repositoryId, organizationId: ctx.organizationId } });
   });
 }
+);
 
 /** Links a repository from a GitHub connection, replacing the project's current repository. */
-export async function linkRepository(ctx: TenantContext, projectId: string, ref: GitHubRepositoryRef) {
+export const linkRepository = tenantService(
+async function linkRepository(ctx: TenantContext, projectId: string, ref: GitHubRepositoryRef) {
   assertCan(ctx, 'project:update');
   await requireProject(db, ctx, projectId);
   const repository = await verifyGitHubRepository(ctx, ref);
@@ -299,9 +319,11 @@ export async function linkRepository(ctx: TenantContext, projectId: string, ref:
     throw error;
   }
 }
+);
 
 /** Removes the link. Access on GitHub is unchanged; revoke it under Settings → Integrations. */
-export async function unlinkRepository(ctx: TenantContext, projectId: string) {
+export const unlinkRepository = tenantService(
+async function unlinkRepository(ctx: TenantContext, projectId: string) {
   assertCan(ctx, 'project:update');
   await db.$transaction(async (tx) => {
     const project = await requireProject(tx, ctx, projectId);
@@ -310,12 +332,14 @@ export async function unlinkRepository(ctx: TenantContext, projectId: string) {
     await tx.repository.deleteMany({ where: { id: project.repositoryId, organizationId: ctx.organizationId } });
   });
 }
+);
 
 /**
  * Refreshes repository metadata (name, description, default branch, visibility, language) from
  * GitHub. Metadata only: no source file is downloaded, read or executed.
  */
-export async function syncRepository(ctx: TenantContext, projectId: string) {
+export const syncRepository = tenantService(
+async function syncRepository(ctx: TenantContext, projectId: string) {
   assertCan(ctx, 'project:update');
   const project = await requireProject(db, ctx, projectId);
   const repository = project.repositoryId
@@ -362,3 +386,4 @@ export async function syncRepository(ctx: TenantContext, projectId: string) {
   }
   return { fullName: metadata.fullName };
 }
+);

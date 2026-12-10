@@ -29,6 +29,9 @@ Read this before the first production deploy. The app assumes Google sign-in thr
 ## 5. Database and migrations
 
 - Run `pnpm --filter @cdr/db migrate:deploy` before starting the new version. The migration `20261209152557_drop_legacy_auth_tables` removes the old Better Auth tables and columns; it is not reversible without a backup.
+- Migration `20261210120000_rls_tenant_isolation` turns on row-level security for every organization-owned table. Run it as the table owner.
+- The application must connect as a non-owner role. Run `packages/db/sql/app-role.sql` as the table owner after migrating, then set a login secret for `cdr_app` (`ALTER ROLE cdr_app LOGIN PASSWORD '<generated secret>';`) and put that role's URL in `DATABASE_URL`. A superuser, a `BYPASSRLS` role or the table owner skips the policies entirely, so `DATABASE_URL` must never use the owner's credentials.
+- Keep the owner URL for migrations only (`DATABASE_URL` for `prisma migrate deploy`).
 
 ## 6. Verification after deploy
 
@@ -36,3 +39,11 @@ Read this before the first production deploy. The app assumes Google sign-in thr
 2. Sign in with a Google account; you land on the dashboard and `sessions` gains one row.
 3. `POST /api/auth/firebase/session` from another origin returns 403.
 4. Eleven rapid sign-in attempts from one client produce a 429 on the eleventh.
+
+## 7. Operations (before the first production deploy)
+
+- **Backups**: daily PostgreSQL backups with point-in-time recovery, and periodic restore tests. The report bucket (S3) or `REPORT_STORAGE_DIR` needs its own retention and backup policy.
+- **Monitoring and errors**: no error tracker or metrics pipeline is wired in yet. Collect worker and web logs, alert on failed analyses, queue age and worker heartbeats, and on HTTP 5xx and 429 rates.
+- **Analysis sandbox**: `SANDBOX_MODE=container` on every worker host (see `docs/WORKER_SETUP.md`). Pin the image by digest once it is built and scanned.
+- **Email**: set `SMTP_URL` (relay) or `RESEND_API_KEY`, plus `EMAIL_FROM`. Without either, invitations and verification mails are not sent.
+- **Contact form**: set `CONTACT_WEBHOOK_URL` (HTTPS), or the form reports that it is not connected.

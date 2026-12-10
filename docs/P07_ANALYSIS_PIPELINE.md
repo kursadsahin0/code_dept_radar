@@ -114,5 +114,5 @@ A bug found by the new tests and fixed: exported function declarations (`export 
 - Only JavaScript, TypeScript and Vue are parsed.
 - Analyses are started manually. Webhook pushes do not start one, and there is no schedule.
 - Progress is polled; there are no server-sent events.
-- The worker runs in the same trust zone as the web application. The sandbox of [SECURITY_PLAN.md](SECURITY_PLAN.md) is not needed for what this phase does (no repository code is executed) and is not built.
+- Repository bytes are read and parsed in a separate process with no secrets and no write access (see [SECURITY_PLAN.md § 5.3](SECURITY_PLAN.md#53-process-sandbox-implemented-development-and-current-deployments)). Network access is not restricted by that process; the container boundary required before production is not built yet.
 - Every analysis is a full analysis; there is no incremental mode and no retention policy for `analysis_files`.

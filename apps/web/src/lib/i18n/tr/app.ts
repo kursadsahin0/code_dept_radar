@@ -415,6 +415,7 @@ export const app: Record<string, string> = {
   "Something went wrong on our side. Please try again.": "Bizim tarafımızda bir sorun oluştu. Lütfen tekrar deneyin.",
   "Please check the highlighted fields.": "Lütfen işaretli alanları kontrol edin.",
   "The request was not valid.": "İstek geçerli değildi.",
+  "Too many requests. Wait a few minutes and try again.": "Çok fazla istek gönderildi. Birkaç dakika bekleyip yeniden deneyin.",
   "You do not have permission to do that.": "Bunu yapmaya yetkiniz yok.",
   "Not found.": "Bulunamadı.",
   "Organization not found.": "Organizasyon bulunamadı.",

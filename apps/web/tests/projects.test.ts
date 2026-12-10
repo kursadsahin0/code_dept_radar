@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { analysisSettingsSchema, createProjectSchema } from '@/modules/projects/schemas';
 import { archiveProject, countProjects, createProject, deleteProject, getProject, listProjects, restoreProject, updateAnalysisSettings, updateProject } from '@/modules/projects/service';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { addMember, signUp } from './helpers';
 
 const names = async (promise: Promise<{ name: string }[]>) => (await promise).map((p) => p.name);

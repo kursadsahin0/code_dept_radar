@@ -33,10 +33,36 @@ describe('protected routes (proxy)', () => {
     }
   });
 
-  it('covers every app route in the matcher', () => {
-    expect(config.matcher).toEqual(APP_ROUTE_PREFIXES.map((p) => `${p}/:path*`));
+  it('keeps app routes on the sign-in gate and out of the public set', () => {
     expect(isAppRoute('/settings/organization')).toBe(true);
     expect(isAppRoute('/settingsx')).toBe(false);
+    expect(APP_ROUTE_PREFIXES.length).toBeGreaterThan(0);
+  });
+
+  it('runs the matcher on pages but not on static assets or prefetches', () => {
+    const source = (config.matcher[0] as { source: string }).source;
+    const re = new RegExp(`^${source}$`);
+    expect(re.test('/dashboard')).toBe(true);
+    expect(re.test('/')).toBe(true);
+    expect(re.test('/_next/static/chunks/app.js')).toBe(false);
+    expect(re.test('/_next/image')).toBe(false);
+  });
+
+  it('sets a fresh nonce CSP on every response, including public pages', () => {
+    const first = proxy(request('/'));
+    const second = proxy(request('/'));
+    const csp1 = first.headers.get('content-security-policy')!;
+    const csp2 = second.headers.get('content-security-policy')!;
+    const nonce1 = /'nonce-([^']+)'/.exec(csp1)![1]!;
+    expect(nonce1.length).toBeGreaterThanOrEqual(20);
+    expect(csp1).toContain("script-src 'self' 'nonce-");
+    expect(csp1).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(csp2).not.toBe(csp1);
+  });
+
+  it('sets the CSP on the sign-in redirect too', () => {
+    const res = proxy(request('/dashboard'));
+    expect(res.headers.get('content-security-policy')).toContain("'nonce-");
   });
 });
 

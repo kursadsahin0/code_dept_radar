@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { createTransport } from 'nodemailer';
+
 import { serverEnv } from '../env';
 
 export type EmailMessage = {
@@ -28,7 +30,7 @@ export function isEmailDeliveryConfigured(): boolean {
 export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
   const env = serverEnv();
 
-  if (!env.emailDeliveryConfigured || !env.RESEND_API_KEY || !env.EMAIL_FROM) {
+  if (!env.emailDeliveryConfigured || !env.EMAIL_FROM || !(env.RESEND_API_KEY || env.SMTP_URL)) {
     if (env.NODE_ENV === 'development') {
       console.warn(
         `[email] NOT DELIVERED (no email provider configured) — "${message.subject}"` +
@@ -37,6 +39,8 @@ export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
     }
     return { delivered: false, reason: 'not_configured' };
   }
+
+  if (env.SMTP_URL) return sendBySmtp(env.SMTP_URL, env.EMAIL_FROM, message);
 
   try {
     const res = await fetch('https://api.resend.com/emails', {
@@ -52,6 +56,19 @@ export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
     return { delivered: true };
   } catch (error) {
     console.error(`[email] provider request failed: ${error instanceof Error ? error.name : 'unknown'}`);
+    return { delivered: false, reason: 'provider_error' };
+  }
+}
+
+/** SMTP delivery (local catchers such as Mailpit, or a relay). Credentials stay in SMTP_URL. */
+async function sendBySmtp(url: string, from: string, message: EmailMessage): Promise<EmailResult> {
+  try {
+    const transport = createTransport(url);
+    await transport.sendMail({ from, to: message.to, subject: message.subject, text: message.text });
+    transport.close();
+    return { delivered: true };
+  } catch (error) {
+    console.error(`[email] SMTP delivery failed: ${error instanceof Error ? error.name : 'unknown'}`);
     return { delivered: false, reason: 'provider_error' };
   }
 }

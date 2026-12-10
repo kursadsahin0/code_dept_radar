@@ -5,7 +5,7 @@ import { getDashboardData, getProjectOverview, PROJECTS_PAGE_SIZE } from '@/modu
 import { buildTrend, computeDebtScore, parseRange, resolveRange, stateAsOf, summarizeState, weightedPoints, type AnalysisSnapshot } from '@/modules/dashboard/score';
 import { createProject } from '@/modules/projects/service';
 import { requireMembership, type TenantContext } from '@/server/authz/context';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { signUp } from './helpers';
 
 const NOW = new Date('2026-12-07T12:00:00.000Z');

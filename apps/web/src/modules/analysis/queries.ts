@@ -7,6 +7,7 @@ import { UNRESOLVED_STATUSES } from '@/modules/dashboard/score';
 import { assertCan, type TenantContext } from '@/server/authz/context';
 import { db } from '@/server/db';
 import { notFound } from '@/server/errors';
+import { tenantService } from '@/server/tenant-scope';
 
 /*
  * Read models for analysis data. Findings (issues) are produced by the debt detection engine,
@@ -20,7 +21,8 @@ import { notFound } from '@/server/errors';
 const unresolved = [...UNRESOLVED_STATUSES];
 
 /** IDs of the latest debt-evaluated analysis of every active project (optionally one project). */
-export async function getCurrentAnalysisIds(ctx: TenantContext, projectId?: string): Promise<string[]> {
+export const getCurrentAnalysisIds = tenantService(
+async function getCurrentAnalysisIds(ctx: TenantContext, projectId?: string): Promise<string[]> {
   assertCan(ctx, 'project:read');
   const rows = await db.$queryRaw<{ id: string }[]>(Prisma.sql`
     SELECT DISTINCT ON (a.project_id) a.id
@@ -32,8 +34,10 @@ export async function getCurrentAnalysisIds(ctx: TenantContext, projectId?: stri
     ORDER BY a.project_id, a.finished_at DESC, a.id DESC`);
   return rows.map((r) => r.id);
 }
+);
 
-export async function listAnalyses(ctx: TenantContext, options: { projectId?: string | undefined; take?: number } = {}) {
+export const listAnalyses = tenantService(
+async function listAnalyses(ctx: TenantContext, options: { projectId?: string | undefined; take?: number } = {}) {
   assertCan(ctx, 'project:read');
   return db.analysis.findMany({
     where: { organizationId: ctx.organizationId, ...(options.projectId ? { projectId: options.projectId } : {}) },
@@ -60,9 +64,11 @@ export async function listAnalyses(ctx: TenantContext, options: { projectId?: st
     take: options.take ?? 50,
   });
 }
+);
 
 /** Unresolved issues of the current analyses, most severe first. */
-export async function listOpenIssues(
+export const listOpenIssues = tenantService(
+async function listOpenIssues(
   ctx: TenantContext,
   options: { severity?: Severity | undefined; projectId?: string | undefined; take?: number } = {},
 ) {
@@ -91,6 +97,7 @@ export async function listOpenIssues(
     take: options.take ?? 100,
   });
 }
+);
 
 export type IssueProjectSummary = {
   id: string;
@@ -105,7 +112,8 @@ export type IssueProjectSummary = {
  * Active projects with the unresolved issues of their current analysis, for the project switcher of
  * the issues page. Projects without an evaluated analysis are listed with zero issues.
  */
-export async function listIssueProjects(ctx: TenantContext): Promise<IssueProjectSummary[]> {
+export const listIssueProjects = tenantService(
+async function listIssueProjects(ctx: TenantContext): Promise<IssueProjectSummary[]> {
   assertCan(ctx, 'project:read');
   const [projects, analysisIds] = await Promise.all([
     db.project.findMany({ where: { organizationId: ctx.organizationId, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
@@ -136,9 +144,11 @@ export async function listIssueProjects(ctx: TenantContext): Promise<IssueProjec
   // Projects with the most open issues first; equal counts keep alphabetical order.
   return rows.sort((a, b) => b.open - a.open);
 }
+);
 
 /** One issue of the caller's organization; anything else is "not found". */
-export async function getIssue(ctx: TenantContext, issueId: string) {
+export const getIssue = tenantService(
+async function getIssue(ctx: TenantContext, issueId: string) {
   assertCan(ctx, 'project:read');
   const issue = await db.analysisIssue.findFirst({
     where: { id: issueId, organizationId: ctx.organizationId },
@@ -164,8 +174,10 @@ export async function getIssue(ctx: TenantContext, issueId: string) {
   if (!issue) throw notFound('Issue not found.');
   return issue;
 }
+);
 
-export async function getDebtBreakdown(ctx: TenantContext) {
+export const getDebtBreakdown = tenantService(
+async function getDebtBreakdown(ctx: TenantContext) {
   assertCan(ctx, 'project:read');
   const analysisIds = await getCurrentAnalysisIds(ctx);
   if (analysisIds.length === 0) return [];
@@ -179,8 +191,10 @@ export async function getDebtBreakdown(ctx: TenantContext) {
     .map((r) => ({ category: r.category, effortMinutes: r._sum.effortMinutes ?? 0, issues: r._count._all }))
     .sort((a, b) => b.effortMinutes - a.effortMinutes);
 }
+);
 
-export async function listCompletedAnalyses(ctx: TenantContext, take = 50) {
+export const listCompletedAnalyses = tenantService(
+async function listCompletedAnalyses(ctx: TenantContext, take = 50) {
   assertCan(ctx, 'project:read');
   return db.analysis.findMany({
     where: { organizationId: ctx.organizationId, status: 'COMPLETED', debtEvaluatedAt: { not: null } },
@@ -189,3 +203,4 @@ export async function listCompletedAnalyses(ctx: TenantContext, take = 50) {
     take,
   });
 }
+);

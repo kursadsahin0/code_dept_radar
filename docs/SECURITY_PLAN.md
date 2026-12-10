@@ -120,8 +120,20 @@ const project = await projectsRepo(tenant).findById(projectId);        // WHERE 
 | Output | Single result file + cache entries, size-capped; orchestrator validates with strict Zod before use; treated as untrusted |
 | Host | Dedicated worker node pool for sandboxes — never co-located with the web app; nodes recycled regularly |
 
-### 5.3 Local development
-A `process` sandbox driver runs `scanner-cli` as a child process with `ulimit`-style limits and timeout. It is **not** a security boundary and is disabled in production by config validation (`SANDBOX_DRIVER=process` rejected when `NODE_ENV=production`).
+### 5.3 Process sandbox (implemented; development and current deployments)
+The worker runs every archive in a **separate Node.js process** (`apps/web/src/server/analysis/sandbox/`), the child that reads the archive, discovers its files, parses them and runs the debt rules. The process has no database, GitHub or encryption access and is started with:
+
+| Control | How it is enforced |
+|---|---|
+| Environment | Empty: `env: {}` at spawn. No `DATABASE_URL`, GitHub key, encryption key or Firebase account reaches the child (tested). The operating system may add platform variables. |
+| File system | Node.js permission model (`--permission`): read access to the child's own bundle and to the one archive path. Reading any other file (including `.env`), writing, and creating processes fail with `ERR_ACCESS_DENIED` (tested). |
+| Code | A single bundle built by `scripts/build-sandbox.mjs`. It loads no TypeScript, no loader and no `esbuild` at run time, so the permission model can stay on. |
+| Memory and time | `--max-old-space-size=768`; the worker kills the process (SIGKILL) at the job deadline or on cancellation. |
+| Channel | Node IPC only. The child accepts one start message and sends stages, file batches and one result. |
+
+**Not enforced by this layer:** network access. The permission model does not govern sockets, so a parser flaw could still open a connection. Failure of this kind is contained only by a network-less boundary, which is required before production (below).
+
+**Production boundary (`SANDBOX_MODE=container`):** the same child runs in a container from `docker/scanner.Dockerfile` with `--network none`, a read-only root file system, the archive folder mounted read-only, a non-root user (10001), `--cap-drop ALL`, `no-new-privileges`, and memory and pids limits (`containerArguments` in `runner.ts`). The protocol is the same over stdio. The process driver (`ipc`) is a development and defense-in-depth layer, not the production boundary. Status: the arguments and the stdio protocol are tested; the image itself has not been built or run in this repository's CI, because it needs a Docker host.
 
 ### 5.4 In-process defenses (defense in depth)
 - Symlinks never followed; paths normalized and verified under the root.

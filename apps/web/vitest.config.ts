@@ -15,6 +15,10 @@ if (testDatabaseUrl === process.env.DATABASE_URL) throw new Error('TEST_DATABASE
 
 // Throwaway GitHub App credentials for the test run. GitHub itself is never called: tests use a
 // mock adapter or a stubbed `fetch`.
+// Tests run as the application role (no superuser, no BYPASSRLS, not the table owner), so row-level
+// security is enforced exactly as in production. The owner URL is used only for setup and cleanup.
+const appDatabaseUrl = testDatabaseUrl.replace(/^(postgres(?:ql)?:\/\/)[^@]*@/, '$1cdr_app:cdr_app_test@');
+
 const testGitHubKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 
 export default defineConfig({
@@ -35,7 +39,8 @@ export default defineConfig({
     hookTimeout: 60_000,
     env: {
       NODE_ENV: 'test',
-      DATABASE_URL: testDatabaseUrl,
+      DATABASE_URL: appDatabaseUrl,
+      ADMIN_DATABASE_URL: testDatabaseUrl,
       APP_URL: 'http://localhost:3100',
       RESEND_API_KEY: '',
       EMAIL_FROM: '',

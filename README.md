@@ -8,27 +8,53 @@ SaaS platform that helps developers and engineering teams identify, measure, tra
 
 ## Getting started
 
-Requires Node.js 24, pnpm (via Corepack) and PostgreSQL 16.
+Requires Node.js 24 and Docker (for the local services), plus pnpm via Corepack.
 
 ```bash
-corepack pnpm install
-cp .env.example .env                 # then fill in DATABASE_URL, TEST_DATABASE_URL and the Firebase values
-createdb code_debt_radar_dev
-createdb code_debt_radar_test
-corepack pnpm --filter @cdr/db migrate:deploy   # apply migrations to DATABASE_URL
+corepack pnpm install                           # also installs the git hooks (lefthook)
+cp .env.example .env                            # fill in the Firebase values; the local-service values are in the comments
+corepack pnpm services:up                       # PostgreSQL 16 (dev + test databases), MinIO, Mailpit
+corepack pnpm db:migrate                        # apply migrations to DATABASE_URL
 corepack pnpm --filter @cdr/web dev --port 3100 # http://localhost:3100
 corepack pnpm worker                            # in a second terminal: runs queued analyses
 ```
 
-Checks:
+### Local services
+
+`docker-compose.yml` starts everything the app needs locally. `corepack pnpm services:down` stops them and keeps the data; `docker compose down -v` also deletes it.
+
+| Service | Address | Used for |
+|---|---|---|
+| PostgreSQL 16 | `localhost:5432`, user `cdr`, databases `code_debt_radar_dev` and `code_debt_radar_test` | `DATABASE_URL`, `TEST_DATABASE_URL` (the same values are in `.env.example`) |
+| MinIO | API `localhost:9000`, console `http://localhost:9001` (user `cdr_minio`), bucket `cdr-reports` | Report files, when `REPORT_STORAGE_DRIVER=s3` (values in `.env.example`) |
+| Mailpit | Web UI `http://localhost:8025`, SMTP `localhost:1025` | Not connected yet: the app sends mail through Resend's HTTP API only |
+
+If a port is already in use, set `CDR_POSTGRES_PORT`, `CDR_MINIO_API_PORT`, `CDR_MINIO_CONSOLE_PORT`, `CDR_MAILPIT_UI_PORT` or `CDR_MAILPIT_SMTP_PORT` before `services:up`, and change the matching value in `.env`.
+
+Without Docker, create the two databases yourself (`createdb code_debt_radar_dev`, `createdb code_debt_radar_test`) and point the variables in `.env` at your PostgreSQL.
+
+### Checks and CI
+
+The same checks run locally and in [GitHub Actions](.github/workflows/ci.yml) on every push to `master` and every pull request:
+
+| Hook or job | Runs |
+|---|---|
+| pre-commit (lefthook) | gitleaks on the staged changes (needs `brew install gitleaks` locally; CI scans anyway) |
+| pre-push (lefthook) | `pnpm typecheck` |
+| CI: quality | typecheck, lint, design-token check, tests (against a PostgreSQL service), production build |
+| CI: secrets | gitleaks over the full git history |
+| CI: dependencies | `pnpm audit --prod --audit-level high` |
+
+Run the checks by hand:
 
 ```bash
-corepack pnpm --filter @cdr/web typecheck
+corepack pnpm typecheck
 corepack pnpm --filter @cdr/web lint
-corepack pnpm --filter @cdr/web check:tokens
+corepack pnpm check:tokens
 corepack pnpm --filter @cdr/web test            # integration tests against TEST_DATABASE_URL
 corepack pnpm --filter @cdr/web build
-corepack pnpm --filter @cdr/db migrate:status
+corepack pnpm db:status
+corepack pnpm audit --prod --audit-level high
 ```
 
 ### Authentication and email

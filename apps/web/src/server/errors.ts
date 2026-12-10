@@ -4,7 +4,7 @@
  */
 export class AppError extends Error {
   constructor(
-    public readonly code: 'UNAUTHENTICATED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'INVALID' | 'UNAVAILABLE',
+    public readonly code: 'UNAUTHENTICATED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'INVALID' | 'UNAVAILABLE' | 'RATE_LIMITED',
     message: string,
     /** Values for `{placeholders}` in the message; the message itself stays the translation key. */
     public readonly params?: Record<string, string | number>,
@@ -21,6 +21,7 @@ export const forbidden = (message = 'You do not have permission to do that.') =>
 export const notFound = (message = 'Not found.') => new AppError('NOT_FOUND', message);
 export const conflict = (message: string, params?: Record<string, string | number>, field?: string) => new AppError('CONFLICT', message, params, field);
 export const invalid = (message: string) => new AppError('INVALID', message);
+export const rateLimited = (message = 'Too many requests. Wait a few minutes and try again.') => new AppError('RATE_LIMITED', message);
 export const unavailable = (message: string, params?: Record<string, string | number>) => new AppError('UNAVAILABLE', message, params);
 
 export function isUniqueViolation(error: unknown): boolean {

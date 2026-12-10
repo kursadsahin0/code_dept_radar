@@ -10,6 +10,7 @@ import { db } from '@/server/db';
 import { notFound } from '@/server/errors';
 import { githubSource } from '@/server/github/source';
 import { GitHubError } from '@/server/github/types';
+import { tenantService } from '@/server/tenant-scope';
 
 /*
  * Source code around an issue (docs/CODE_VIEWER.md).
@@ -61,7 +62,8 @@ function reasonOf(error: unknown): CodeUnavailableReason | null {
 }
 
 /** The lines of an issue with their surroundings, as classified text segments. */
-export async function getIssueCode(ctx: TenantContext, issueId: string): Promise<IssueCode> {
+export const getIssueCode = tenantService(
+async function getIssueCode(ctx: TenantContext, issueId: string): Promise<IssueCode> {
   assertCan(ctx, 'project:read');
   const issue = await db.analysisIssue.findFirst({
     where: { id: issueId, organizationId: ctx.organizationId },
@@ -105,3 +107,4 @@ export async function getIssueCode(ctx: TenantContext, issueId: string): Promise
   const last = result.lines[result.lines.length - 1]?.number ?? from;
   return { ...location, available: true, language, highlighted: result.highlighted, from: result.lines[0]?.number ?? from, to: last, totalLines: result.totalLines, truncated: last < Math.min(wanted, result.totalLines), lines: result.lines };
 }
+);

@@ -10,9 +10,12 @@ import type { Db } from '@/server/db-types';
 import { sendEmail, type EmailResult } from '@/server/email';
 import { serverEnv } from '@/server/env';
 import { conflict, forbidden, invalid, isUniqueViolation, notFound } from '@/server/errors';
+import { enforceRateLimit, LIMITS } from '@/server/rate-limit';
 import { randomSuffix, slugify } from '@/lib/slug';
 import { getI18n } from '@/lib/i18n/server';
 import type { T } from '@/lib/i18n/translate';
+import { tenantService } from '@/server/tenant-scope';
+import { systemService } from '../../server/tenant-scope';
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -39,7 +42,8 @@ function workspaceName(user: { name: string; email: string }, t: T): string {
  * in one transaction. Idempotent: `personalOwnerId` is unique, so retries (or a concurrent call)
  * return the existing workspace instead of creating a duplicate.
  */
-export async function ensurePersonalWorkspace(user: { id: string; name: string; email: string }) {
+export const ensurePersonalWorkspace = systemService(
+async function ensurePersonalWorkspace(user: { id: string; name: string; email: string }) {
   const existing = await db.organization.findUnique({ where: { personalOwnerId: user.id } });
   if (existing) return existing;
   const { t } = await getI18n();
@@ -75,16 +79,20 @@ export async function ensurePersonalWorkspace(user: { id: string; name: string; 
     throw error;
   }
 }
+);
 
-export async function listMemberships(userId: string) {
+export const listMemberships = systemService(
+async function listMemberships(userId: string) {
   return db.organizationMember.findMany({
     where: { userId },
     select: { role: true, organization: { select: { id: true, name: true, slug: true, kind: true } } },
     orderBy: [{ organization: { kind: 'asc' } }, { createdAt: 'asc' }],
   });
 }
+);
 
-export async function createOrganization(userId: string, name: string) {
+export const createOrganization = systemService(
+async function createOrganization(userId: string, name: string) {
   return db.$transaction(async (tx) =>
     tx.organization.create({
       data: { name, slug: await uniqueSlug(tx, name), kind: 'TEAM', members: { create: { userId, role: 'OWNER' } } },
@@ -92,8 +100,10 @@ export async function createOrganization(userId: string, name: string) {
     }),
   );
 }
+);
 
-export async function getOrganization(ctx: TenantContext) {
+export const getOrganization = tenantService(
+async function getOrganization(ctx: TenantContext) {
   assertCan(ctx, 'organization:read');
   const org = await db.organization.findUnique({
     where: { id: ctx.organizationId },
@@ -102,13 +112,17 @@ export async function getOrganization(ctx: TenantContext) {
   if (!org) throw notFound();
   return org;
 }
+);
 
-export async function updateOrganization(ctx: TenantContext, input: { name: string }) {
+export const updateOrganization = tenantService(
+async function updateOrganization(ctx: TenantContext, input: { name: string }) {
   assertCan(ctx, 'organization:update');
   return db.organization.update({ where: { id: ctx.organizationId }, data: { name: input.name }, select: { id: true, name: true } });
 }
+);
 
-export async function listMembers(ctx: TenantContext) {
+export const listMembers = tenantService(
+async function listMembers(ctx: TenantContext) {
   assertCan(ctx, 'organization:read');
   return db.organizationMember.findMany({
     where: { organizationId: ctx.organizationId },
@@ -116,14 +130,17 @@ export async function listMembers(ctx: TenantContext) {
     orderBy: [{ createdAt: 'asc' }],
   });
 }
+);
 
 /** Member counts per role for the active organization (dashboard). */
-export async function countMembersByRole(ctx: TenantContext) {
+export const countMembersByRole = tenantService(
+async function countMembersByRole(ctx: TenantContext) {
   assertCan(ctx, 'organization:read');
   const rows = await db.organizationMember.groupBy({ by: ['role'], where: { organizationId: ctx.organizationId }, _count: { _all: true } });
   const count = (role: OrgRole) => rows.find((r) => r.role === role)?._count._all ?? 0;
   return { OWNER: count('OWNER'), ADMIN: count('ADMIN'), MEMBER: count('MEMBER') };
 }
+);
 
 async function countOwners(tx: Db, organizationId: string) {
   return tx.organizationMember.count({ where: { organizationId, role: 'OWNER' } });
@@ -136,7 +153,8 @@ async function findMemberInOrg(tx: Db, ctx: TenantContext, memberId: string) {
   return member;
 }
 
-export async function changeMemberRole(ctx: TenantContext, memberId: string, role: OrgRole) {
+export const changeMemberRole = tenantService(
+async function changeMemberRole(ctx: TenantContext, memberId: string, role: OrgRole) {
   assertCan(ctx, 'member:change-role');
   return db.$transaction(async (tx) => {
     const member = await findMemberInOrg(tx, ctx, memberId);
@@ -147,8 +165,10 @@ export async function changeMemberRole(ctx: TenantContext, memberId: string, rol
     return tx.organizationMember.update({ where: { id: member.id }, data: { role } });
   });
 }
+);
 
-export async function removeMember(ctx: TenantContext, memberId: string) {
+export const removeMember = tenantService(
+async function removeMember(ctx: TenantContext, memberId: string) {
   return db.$transaction(async (tx) => {
     const member = await findMemberInOrg(tx, ctx, memberId);
     const isSelf = member.userId === ctx.userId;
@@ -170,6 +190,7 @@ export async function removeMember(ctx: TenantContext, memberId: string) {
     });
   });
 }
+);
 
 // ───────────────────────────── Invitations ─────────────────────────────
 
@@ -177,11 +198,13 @@ export function invitationUrl(token: string) {
   return new URL(`/invite/${token}`, serverEnv().APP_URL).toString();
 }
 
-export async function createInvitation(
+export const createInvitation = tenantService(
+async function createInvitation(
   ctx: TenantContext,
   input: { email: string; role: OrgRole },
 ): Promise<{ invitationId: string; acceptUrl: string; email: EmailResult }> {
   assertCan(ctx, 'member:invite');
+  await enforceRateLimit('invitation', ctx.userId, LIMITS.invitation.max, LIMITS.invitation.windowMs);
   if (!grantableRoles(ctx.role).includes(input.role)) throw forbidden('You cannot invite someone with that role.');
   const email = input.email.toLowerCase();
 
@@ -222,8 +245,10 @@ export async function createInvitation(
   });
   return { invitationId: invitation.id, acceptUrl, email: emailResult };
 }
+);
 
-export async function listInvitations(ctx: TenantContext) {
+export const listInvitations = tenantService(
+async function listInvitations(ctx: TenantContext) {
   assertCan(ctx, 'member:invite');
   return db.invitation.findMany({
     where: { organizationId: ctx.organizationId, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
@@ -231,8 +256,10 @@ export async function listInvitations(ctx: TenantContext) {
     orderBy: { createdAt: 'desc' },
   });
 }
+);
 
-export async function revokeInvitation(ctx: TenantContext, invitationId: string) {
+export const revokeInvitation = tenantService(
+async function revokeInvitation(ctx: TenantContext, invitationId: string) {
   assertCan(ctx, 'member:invite');
   const { count } = await db.invitation.updateMany({
     where: { id: invitationId, organizationId: ctx.organizationId, acceptedAt: null, revokedAt: null },
@@ -240,9 +267,11 @@ export async function revokeInvitation(ctx: TenantContext, invitationId: string)
   });
   if (count === 0) throw notFound('Invitation not found.');
 }
+);
 
 /** Public lookup for the invitation landing page. Returns only what the invitee needs to see. */
-export async function findInvitation(token: string) {
+export const findInvitation = systemService(
+async function findInvitation(token: string) {
   const invitation = await db.invitation.findUnique({
     where: { tokenHash: hashToken(token) },
     select: { id: true, email: true, role: true, expiresAt: true, acceptedAt: true, revokedAt: true, organization: { select: { name: true } } },
@@ -257,8 +286,10 @@ export async function findInvitation(token: string) {
         : 'pending';
   return { email: invitation.email, role: invitation.role, organizationName: invitation.organization.name, state } as const;
 }
+);
 
-export async function acceptInvitation(user: { id: string; email: string }, token: string) {
+export const acceptInvitation = systemService(
+async function acceptInvitation(user: { id: string; email: string }, token: string) {
   return db.$transaction(async (tx) => {
     const invitation = await tx.invitation.findUnique({ where: { tokenHash: hashToken(token) } });
     if (!invitation || invitation.revokedAt || invitation.acceptedAt || invitation.expiresAt <= new Date()) {
@@ -288,11 +319,14 @@ export async function acceptInvitation(user: { id: string; email: string }, toke
     return { organizationId: invitation.organizationId };
   });
 }
+);
 
 // ───────────────────────────── Active organization ─────────────────────────────
 
 /** Switches the organization for one session after verifying membership server-side. */
-export async function setActiveOrganization(sessionId: string, userId: string, organizationId: string) {
+export const setActiveOrganization = systemService(
+async function setActiveOrganization(sessionId: string, userId: string, organizationId: string) {
   await requireMembership(db, userId, organizationId);
   await db.session.update({ where: { id: sessionId, userId }, data: { activeOrganizationId: organizationId } });
 }
+);

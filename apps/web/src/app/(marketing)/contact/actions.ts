@@ -1,6 +1,19 @@
 'use server';
 
+import { createHash } from 'node:crypto';
+
+import { headers } from 'next/headers';
+
 import { contactSchema, fieldErrors, type ContactState } from '@/lib/contact-schema';
+import { serverEnv } from '@/server/env';
+import { consumeRateLimit } from '@/server/rate-limit';
+
+/** Client key for limits: the first X-Forwarded-For address only behind a trusted proxy, else a hash of the user agent. */
+async function clientKey(): Promise<string> {
+  const h = await headers();
+  const forwarded = serverEnv().TRUST_PROXY_HEADERS ? h.get('x-forwarded-for')?.split(',')[0]?.trim() || null : null;
+  return forwarded ?? createHash('sha256').update(h.get('user-agent') ?? 'unknown').digest('base64url');
+}
 
 /**
  * Delivery endpoint: an HTTPS URL that accepts a JSON POST (e.g. a form service or chat webhook).
@@ -22,6 +35,9 @@ export async function submitContact(_prev: ContactState, formData: FormData): Pr
   if (String(formData.get('company_website') ?? '') !== '') {
     return { status: 'invalid', errors: {} };
   }
+
+  // 5 submissions per client per 10 minutes: a stopped spammer costs the endpoint nothing more.
+  if (!(await consumeRateLimit('contact', await clientKey(), 5, 10 * 60 * 1000))) return { status: 'limited' };
 
   const parsed = contactSchema.safeParse({
     name: formData.get('name'),

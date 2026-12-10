@@ -61,3 +61,8 @@ allowBuilds:
   esbuild: false
   "@firebase/util": false
   protobufjs: false
+  lefthook: true
+
+overrides:
+  # Transitive via firebase (Firestore). Patched in 1.13.6 (GHSA-m9gg-hp2v-232j and a low-severity error-message leak).
+  "@grpc/grpc-js": ">=1.13.6"

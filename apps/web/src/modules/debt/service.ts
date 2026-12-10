@@ -7,7 +7,9 @@ import type { Severity } from '@cdr/db/enums';
 import { assertCan, type TenantContext } from '@/server/authz/context';
 import { db } from '@/server/db';
 import { AppError, notFound } from '@/server/errors';
+import { enforceRateLimit, LIMITS } from '@/server/rate-limit';
 import { ruleConfigurationSchema, type RuleConfigurationInput } from './schemas';
+import { tenantService } from '@/server/tenant-scope';
 
 /* Debt score of an analysis and the per-project rule configuration. Organization-scoped throughout. */
 
@@ -18,7 +20,8 @@ import { ruleConfigurationSchema, type RuleConfigurationInput } from './schemas'
  * formula to the issues' statuses as they are now, so resolving or ignoring issues is reflected
  * without rewriting the record. Both are null-scored when the analysis had insufficient data.
  */
-export async function getDebtScore(ctx: TenantContext, analysisId: string) {
+export const getDebtScore = tenantService(
+async function getDebtScore(ctx: TenantContext, analysisId: string) {
   assertCan(ctx, 'project:read');
   const analysis = await db.analysis.findFirst({
     where: { id: analysisId, organizationId: ctx.organizationId },
@@ -76,6 +79,7 @@ export async function getDebtScore(ctx: TenantContext, analysisId: string) {
     rules: analysis.ruleRuns.map((run) => ({ ruleId: run.ruleId, ruleVersion: run.ruleVersion, status: run.status, issues: run.issues, suppressed: run.suppressed, dropped: run.dropped, errorMessage: run.errorMessage })),
   };
 }
+);
 
 type StoredConfiguration = { enabled: boolean; thresholds: Prisma.JsonValue; severityOverride: Severity | null };
 
@@ -120,17 +124,21 @@ async function requireProject(ctx: TenantContext, projectId: string) {
  * Every rule of the engine with the project's effective settings. The default thresholds are a
  * starting configuration, not universal standards: each project can tune them.
  */
-export async function listRuleConfiguration(ctx: TenantContext, projectId: string) {
+export const listRuleConfiguration = tenantService(
+async function listRuleConfiguration(ctx: TenantContext, projectId: string) {
   assertCan(ctx, 'project:read');
   await requireProject(ctx, projectId);
   const rows = await db.debtRuleConfiguration.findMany({ where: { organizationId: ctx.organizationId, projectId }, select: { ruleId: true, enabled: true, thresholds: true, severityOverride: true } });
   const stored = new Map(rows.map((row) => [row.ruleId, row]));
   return DEBT_RULES.map((rule) => describeRule(rule, stored.get(rule.id)));
 }
+);
 
 /** Changes one rule of a project. Takes effect from the next analysis; past analyses are not rewritten. */
-export async function updateRuleConfiguration(ctx: TenantContext, projectId: string, input: RuleConfigurationInput) {
+export const updateRuleConfiguration = tenantService(
+async function updateRuleConfiguration(ctx: TenantContext, projectId: string, input: RuleConfigurationInput) {
   assertCan(ctx, 'debt-rules:manage');
+  await enforceRateLimit('rule-change', ctx.userId, LIMITS.ruleChange.max, LIMITS.ruleChange.windowMs);
   const change = ruleConfigurationSchema.parse(input);
   await requireProject(ctx, projectId);
   const rule = getDebtRule(change.ruleId);
@@ -162,3 +170,4 @@ export async function updateRuleConfiguration(ctx: TenantContext, projectId: str
   });
   return describeRule(rule, result);
 }
+);

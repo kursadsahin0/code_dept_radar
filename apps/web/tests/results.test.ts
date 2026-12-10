@@ -20,7 +20,7 @@ import { createProject } from '@/modules/projects/service';
 import { analysisConfig } from '@/server/analysis/config';
 import { processNextJob } from '@/server/analysis/worker';
 import type { TenantContext } from '@/server/authz/context';
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { setGitHubSourceForTests } from '@/server/github/source';
 import { GitHubError } from '@/server/github/types';
 import { COMMIT_SHA, FakeGitHubSource, repositoryArchive, type ArchiveEntry } from './analysis-fixtures';

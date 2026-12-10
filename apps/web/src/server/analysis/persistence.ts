@@ -44,10 +44,10 @@ export type Progress = { totalFiles: number; analyzedFiles: number; skippedFiles
 
 /** One insert for a batch of file results, plus the analysis' live progress counters. */
 export async function writeFileBatch(analysisId: string, files: readonly FileResult[], progress: Progress): Promise<void> {
-  await db.$transaction([
-    db.analysisFile.createMany({ data: files.map((file) => toRow(analysisId, file)), skipDuplicates: true }),
-    db.analysis.updateMany({ where: { id: analysisId }, data: progressFields(progress) }),
-  ]);
+  await db.$transaction(async (tx) => {
+    await tx.analysisFile.createMany({ data: files.map((file) => toRow(analysisId, file)), skipDuplicates: true });
+    await tx.analysis.updateMany({ where: { id: analysisId }, data: progressFields(progress) });
+  });
 }
 
 export function progressFields(progress: Progress) {

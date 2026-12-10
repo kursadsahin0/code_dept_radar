@@ -8,6 +8,8 @@ import { describeError } from './errors';
 import { removeStaleArchives } from './fetcher';
 import { runAnalysisJob, type JobOutcome } from './orchestrator';
 import { claimNextJob, recoverStaleJobs } from './queue';
+import { db } from '../db';
+import { asSystem, asTenant } from '../tenant-scope';
 import { reportConfig } from '../reports/config';
 import { expireReports, processNextReport, recoverStaleReports } from '../reports/runner';
 
@@ -17,7 +19,9 @@ export const createWorkerId = () => `${hostname()}:${process.pid}:${randomUUID()
 export async function processNextJob(workerId: string, config: AnalysisConfig = analysisConfig()): Promise<{ analysisId: string; outcome: JobOutcome } | null> {
   const job = await claimNextJob(workerId);
   if (!job) return null;
-  return { analysisId: job.analysisId, outcome: await runAnalysisJob(job, workerId, config) };
+  // The job belongs to the analysis's organization; the job itself runs in that scope only.
+  const { organizationId } = await asSystem(() => db.analysis.findUniqueOrThrow({ where: { id: job.analysisId }, select: { organizationId: true } }));
+  return { analysisId: job.analysisId, outcome: await asTenant(organizationId, () => runAnalysisJob(job, workerId, config)) };
 }
 
 const sleep = (ms: number, signal: AbortSignal) =>

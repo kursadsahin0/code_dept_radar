@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { db } from '@/server/db';
+import { admin as db } from './admin-db';
 import { verifyFirebaseIdToken } from '@/server/auth/firebase-admin';
 import { POST } from '@/app/api/auth/firebase/session/route';
 
