@@ -46,7 +46,7 @@ jobs:
         run: npm ci
 
       - name: Build the analysis sandbox image
-        run: npm run sandbox:image
+        run: npm --workspace @cdr/web run sandbox:image
 
       - name: Drain the queue
         run: npm run worker -- --once
