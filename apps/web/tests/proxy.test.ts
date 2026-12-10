@@ -65,6 +65,27 @@ describe('protected routes (proxy)', () => {
     expect(res.headers.get('content-security-policy')).toContain("'nonce-");
   });
 
+  it.each(['/__/auth/handler', '/__/auth/iframe'])('exempts the Firebase auth helper %s from the nonce CSP', (path) => {
+    const res = proxy(request(path));
+    expect(res.headers.get('content-security-policy')).toBeNull();
+    expect(res.headers.get('location')).toBeNull();
+  });
+
+  it('keeps the nonce CSP on the normal sign-in page', () => {
+    const csp = proxy(request('/sign-in')).headers.get('content-security-policy')!;
+    expect(csp).toContain("script-src 'self' 'nonce-");
+    expect(csp).toContain("'strict-dynamic'");
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  });
+
+  it.each(['/__/authx', '/__/auth', '/__/authentication/handler', '/api/__/auth/handler', '/__/firebase/init.json'])(
+    'does not exempt look-alike path %s',
+    (path) => {
+      const res = proxy(request(path));
+      expect(res.headers.get('content-security-policy')).toContain("'nonce-");
+    },
+  );
+
   it('allows the same-origin Firebase sign-in iframe and keeps the Firebase and Google frame sources', () => {
     const csp = proxy(request('/')).headers.get('content-security-policy')!;
     const frameSrc = /frame-src ([^;]*)/.exec(csp)![1]!;

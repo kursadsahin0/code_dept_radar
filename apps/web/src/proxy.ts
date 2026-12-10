@@ -13,6 +13,10 @@ import { SESSION_COOKIE } from '@/lib/session-cookie';
  *     and server action validates the session against the database.
  */
 export function proxy(request: NextRequest) {
+  // Firebase's sign-in popup handler (/__/auth/*) is Firebase's own page: its helper scripts have no nonce, so a
+  // nonce-based policy would block them and leave the popup blank. It is served without the app's CSP.
+  if (request.nextUrl.pathname.startsWith('/__/auth/')) return NextResponse.next();
+
   const nonce = createNonce();
   const csp = buildContentSecurityPolicy(nonce, { production: process.env.NODE_ENV === 'production' });
 
